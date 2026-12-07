@@ -233,3 +233,10 @@ body{padding-bottom:54px}
 .baa-id-result strong{font-size:19px;overflow-wrap:anywhere}.baa-id-result>div{display:flex;gap:8px;flex-wrap:wrap}
 .baa-id-note{color:#805900;font-size:13px}
 @media(max-width:600px){.baa-id-result{align-items:start;flex-direction:column}.baa-id-heading{flex-wrap:wrap}}
+
+/* V19: Core ID action controls remain compact and horizontal in both views. */
+.baa-id-panel #baa-id-form{display:block;width:100%}
+.baa-id-panel .baa-id-actions{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;margin-top:18px;flex-wrap:wrap;width:100%}
+.baa-id-panel .baa-id-actions>button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;align-self:center;width:auto;min-width:112px;height:42px;min-height:42px;max-height:42px;margin:0;padding:0 18px;line-height:1.2;border-radius:7px;white-space:nowrap}
+.baa-id-panel .baa-id-actions>.baa-id-primary{min-width:148px;background:#2563a6;color:#fff}
+.baa-id-panel .baa-id-actions>.baa-id-secondary{background:#fff;color:#245a96;border-color:#b7cbe2}
