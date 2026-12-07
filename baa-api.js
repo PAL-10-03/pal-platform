@@ -213,6 +213,27 @@ app.post('/api/baa/core-identifiers/upload',manager,require('express').raw({type
   res.json({ok:true,imported:incoming.length,replaced,preserved:0,backup});
  }catch(e){res.status(400).json({error:'Excel import failed: '+e.message});}finally{coreIdentifierLock.busy=false;}
 });
+// Read-only identification; grouped across all rows for each Part Number.
+const coreIdNormalize=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/O/g,'0').replace(/I/g,'1').replace(/S/g,'5');
+app.post('/api/baa/core-identifiers/identify',manager,json,async(req,res)=>{
+ try{
+  const fields=['model','rearHead','cylinder','frontHead','grooves'];
+  const entered={};
+  for(const field of fields){if(typeof req.body?.[field]!=='string'||req.body[field].length>150)return res.status(400).json({error:'Invalid '+field});entered[field]=coreIdNormalize(req.body[field]);}
+  if(!fields.some(field=>entered[field]))return res.status(400).json({error:'Enter at least one identification characteristic'});
+  const rows=await read('core-identifiers',[]);
+  if(!Array.isArray(rows))throw Error('Core identifier database unavailable');
+  const grouped=new Map();
+  for(const row of rows){const part=String(row.coreNumber||'').trim();const key=coreIdNormalize(part);if(!key)continue;
+   if(!grouped.has(key))grouped.set(key,{partNumbers:new Set(),values:Object.fromEntries(fields.map(f=>[f,new Set()]))});
+   const group=grouped.get(key);group.partNumbers.add(part);
+   for(const field of fields){const val=coreIdNormalize(row[field]);if(val)group.values[field].add(val);}
+  }
+  let candidates=[...grouped.values()];const applied=[],ignored=[];
+  for(const field of fields){if(!entered[field])continue;const narrowed=candidates.filter(g=>g.values[field].has(entered[field]));if(narrowed.length){candidates=narrowed;applied.push(field);}else ignored.push(field);}
+  res.json({partNumbers:candidates.flatMap(g=>[...g.partNumbers]).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),applied,ignored,total:candidates.length});
+ }catch(e){res.status(500).json({error:e.message});}
+});
 app.get('/api/baa/core-identifiers',manager,async(req,res)=>{
  try{
   const rows=await read('core-identifiers',[]);
