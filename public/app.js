@@ -75,9 +75,9 @@ async function baaShow(section){if(!baaRequireDecision())return;baaSection=secti
  document.getElementById('core-identifier-upload').onclick=async()=>{
   const file=document.getElementById('core-identifier-file').files[0];
   if(!file)return alert('Choose an Excel (.xlsx) file first');
-  if(!confirm('Replace the previous Excel-imported Core Identifier records with this spreadsheet? Manually added and manually edited records will be preserved. Legacy records from older versions will also be preserved. All spreadsheet rows, including repeats, will be imported.'))return;
+  if(!confirm('Replace the ENTIRE Core Identifier Database with this spreadsheet? This removes ALL existing records, including manual entries and edits. A recovery backup will be saved. All spreadsheet rows, including repeats, will be imported.'))return;
   try{const result=await api('/core-identifiers/upload',{method:'POST',headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},body:file});
-   alert(`Imported ${result.imported} spreadsheet rows; replaced ${result.replaced} previous Excel rows; preserved ${result.preserved} manual or legacy rows.`);
+   alert(`Imported ${result.imported} spreadsheet rows; replaced ALL ${result.replaced} previous database records. A recovery backup was saved.`);
    baaCoreIdentifiers();
   }catch(e){alert(e.message);}
  };

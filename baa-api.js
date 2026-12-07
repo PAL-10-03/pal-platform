@@ -168,9 +168,9 @@ function parseCoreIdentifier(body){
  if(!record.coreNumber)return {error:'Part Number is required'};
  return {record};
 }
-// Each new Excel upload replaces only previously tagged Excel rows.
-// Legacy V15 rows are deliberately preserved because their origin was never recorded.
-// Manually edited imported rows become protected manual records.
+// Each new Excel upload is the complete authoritative Core Identifier database.
+// Manual records and edits are also replaced, as explicitly requested by the owner.
+// Save a timestamped recovery snapshot before the destructive replacement.
 app.post('/api/baa/core-identifiers/upload',manager,require('express').raw({type:['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/octet-stream'],limit:'8mb'}),async(req,res)=>{
  if(coreIdentifierLock.busy)return res.status(409).json({error:'Another core identifier change is in progress'});
  coreIdentifierLock.busy=true;
@@ -205,12 +205,12 @@ app.post('/api/baa/core-identifiers/upload',manager,require('express').raw({type
   if(!incoming.length)return res.status(400).json({error:'No valid data rows found. Existing database was not changed.'});
   const current=await read('core-identifiers',[]);
   if(!Array.isArray(current))throw Error('Existing core identifier database is not an array');
-  const preserved=current.filter(r=>r.source!=='excel');
-  const replaced=current.length-preserved.length;
-  // Save a recovery snapshot before replacing any imported records.
-  await write('core-identifiers-pre-upload-backup',current);
-  await write('core-identifiers',preserved.concat(incoming));
-  res.json({ok:true,imported:incoming.length,replaced,preserved:preserved.length});
+  const replaced=current.length;
+  // Preserve a uniquely named recovery snapshot before replacing the entire database.
+  const backup='core-identifiers-backup-'+Date.now()+'-'+require('crypto').randomBytes(3).toString('hex');
+  await write(backup,current);
+  await write('core-identifiers',incoming);
+  res.json({ok:true,imported:incoming.length,replaced,preserved:0,backup});
  }catch(e){res.status(400).json({error:'Excel import failed: '+e.message});}finally{coreIdentifierLock.busy=false;}
 });
 app.get('/api/baa/core-identifiers',manager,async(req,res)=>{
