@@ -168,7 +168,9 @@ function parseCoreIdentifier(body){
  if(!record.coreNumber)return {error:'Part Number is required'};
  return {record};
 }
-// Import .xlsx rows into the same BAA-only identifier database without replacing manual records.
+// Each new Excel upload replaces only previously tagged Excel rows.
+// Legacy V15 rows are deliberately preserved because their origin was never recorded.
+// Manually edited imported rows become protected manual records.
 app.post('/api/baa/core-identifiers/upload',manager,require('express').raw({type:['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/octet-stream'],limit:'8mb'}),async(req,res)=>{
  if(coreIdentifierLock.busy)return res.status(409).json({error:'Another core identifier change is in progress'});
  coreIdentifierLock.busy=true;
@@ -183,20 +185,32 @@ app.post('/api/baa/core-identifiers/upload',manager,require('express').raw({type
    columns[key]=opts.map(x=>headers.get(normalizeHeader(x))).find(Boolean);
    if(!columns[key]&&key!=='model')return res.status(400).json({error:'Missing Excel column: '+(key==='coreNumber'?'Part Number':key)});
   }
-  const current=await read('core-identifiers',[]);const existing=new Set(current.map(coreIdentifierKey));
-  const additions=[];let skipped=0;
   if(sheet.rowCount>10001)return res.status(400).json({error:'Maximum 10,000 data rows per upload'});
+  const incoming=[];
   for(let rowNumber=2;rowNumber<=sheet.rowCount;rowNumber++){
    const row=sheet.getRow(rowNumber),data={};
-   for(const field of coreIdentifierFields){const cell=columns[field]?row.getCell(columns[field]):null;data[field]=String(cell?.text||'').trim();}
+   for(const field of coreIdentifierFields){
+    const cell=columns[field]?row.getCell(columns[field]):null;
+    // Text values (including leading apostrophe markers) remain text; numeric cells
+    // with a zero-padded Excel number format retain their displayed leading zeroes.
+    let value=cell?.text||'';
+    if(cell&&typeof cell.value==='number'&&/^0+$/.test(cell.numFmt||''))value=String(cell.value).padStart(cell.numFmt.length,'0');
+    data[field]=String(value).replace(/^'+/,'').trim();
+   }
    if(coreIdentifierFields.every(k=>!data[k]))continue;
    const parsed=parseCoreIdentifier(data);
    if(parsed.error)return res.status(400).json({error:'Excel row '+rowNumber+': '+parsed.error});
-   const key=coreIdentifierKey(parsed.record);if(existing.has(key)){skipped++;continue;}
-   existing.add(key);additions.push({id:require('crypto').randomUUID(),...parsed.record});
+   incoming.push({id:require('crypto').randomUUID(),...parsed.record,source:'excel'});
   }
-  if(additions.length)await write('core-identifiers',current.concat(additions));
-  res.json({ok:true,imported:additions.length,skipped});
+  if(!incoming.length)return res.status(400).json({error:'No valid data rows found. Existing database was not changed.'});
+  const current=await read('core-identifiers',[]);
+  if(!Array.isArray(current))throw Error('Existing core identifier database is not an array');
+  const preserved=current.filter(r=>r.source!=='excel');
+  const replaced=current.length-preserved.length;
+  // Save a recovery snapshot before replacing any imported records.
+  await write('core-identifiers-pre-upload-backup',current);
+  await write('core-identifiers',preserved.concat(incoming));
+  res.json({ok:true,imported:incoming.length,replaced,preserved:preserved.length});
  }catch(e){res.status(400).json({error:'Excel import failed: '+e.message});}finally{coreIdentifierLock.busy=false;}
 });
 app.get('/api/baa/core-identifiers',manager,async(req,res)=>{
@@ -215,7 +229,7 @@ app.post('/api/baa/core-identifiers',manager,json,async(req,res)=>{
   const parsed=parseCoreIdentifier(req.body);if(parsed.error)return res.status(400).json({error:parsed.error});
   const rows=await read('core-identifiers',[]);
   if(rows.some(r=>coreIdentifierKey(r)===coreIdentifierKey(parsed.record)))return res.status(409).json({error:'This exact part number and identification combination already exists'});
-  const record={id:require('crypto').randomUUID(),...parsed.record};
+  const record={id:require('crypto').randomUUID(),...parsed.record,source:'manual'};
   await write('core-identifiers',rows.concat(record));res.json({ok:true,record});
  }catch(e){res.status(500).json({error:e.message});}finally{coreIdentifierLock.busy=false;}
 });
@@ -227,7 +241,7 @@ app.patch('/api/baa/core-identifiers/:id',manager,json,async(req,res)=>{
   const rows=await read('core-identifiers',[]);
   const index=rows.findIndex(r=>r.id===req.params.id);if(index<0)return res.status(404).json({error:'Core identifier not found'});
   if(rows.some(r=>r.id!==req.params.id&&coreIdentifierKey(r)===coreIdentifierKey(parsed.record)))return res.status(409).json({error:'This exact part number and identification combination already exists'});
-  const next=rows.slice();next[index]={...rows[index],...parsed.record};
+  const next=rows.slice();next[index]={...rows[index],...parsed.record,source:'manual'};
   await write('core-identifiers',next);res.json({ok:true});
  }catch(e){res.status(500).json({error:e.message});}finally{coreIdentifierLock.busy=false;}
 });
