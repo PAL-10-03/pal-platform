@@ -103,7 +103,7 @@ function priceFor(priceRows, mappedPart, mappedCore){
  return {price:values.length===1?values[0]:null,priceStatus:values.length===0?'missing':values.length>1?'ambiguous':'matched',priceMatches:candidates.length,priceCoreBase:key};
 }
 function priceForSheets(sheets,part,core){
- for(const [name,rows] of [['current',sheets.current],['a',sheets.a],['b',sheets.b]]){
+ for(const [name,rows] of [['current',sheets.current],['a',sheets.a]]){
   const result=priceFor(rows,part,core);
   // A matching key, even if ambiguous, must not silently fall back to older prices.
   if(result.priceStatus!=='missing')return {...result,priceSource:name};

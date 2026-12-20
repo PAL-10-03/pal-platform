@@ -250,3 +250,7 @@ body{padding-bottom:54px}
 .baa-id-score{background:#e7f1fc;color:#174f87;border-radius:5px;padding:5px 9px;font-weight:700;font-size:12px}
 .baa-id-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid #b7cbe2;border-radius:7px;padding:9px 13px;min-height:36px}
 .baa-id-result-actions button:disabled{opacity:.45;cursor:not-allowed}
+
+/* V23: Preserve lookup decision layout, make discard unmistakable and old-price alert red. */
+.baa-work button.baa-discard-yellow{background:#ffdf00!important;color:#161616!important;border:1px solid #d5ad00!important;font-weight:800!important}
+.baa-work .baa-previous-price-alert{color:#c90000!important;font-weight:900!important}

@@ -1,0 +1,1 @@
+PAL V23: Based on V22. Core shipping/compressor/receiving price lookup uses Current then A only; B upload/view/storage remains unchanged. Price List A matched lookups display bright red previous-month alert and retain existing Add to Box and Discard controls. Discard button bright yellow. No changes to Newstart-specific files. Test live pricing before production.
