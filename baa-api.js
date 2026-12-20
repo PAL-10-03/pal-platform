@@ -67,6 +67,34 @@ async function removeStoredBox(id){
   const f=path.join(base,'box-'+id+'.json');if(fs.existsSync(f))fs.unlinkSync(f);
  }
 }
+// BAA-only, 14-day box recycle bin. The active index remains unchanged for other tenants.
+const recycleDays=14,recycleMs=recycleDays*24*60*60*1000;
+const recyclePin=String(process.env.BAA_BOX_DELETE_PIN||'225');
+const validRecyclePin=req=>String(req.body?.pin??'')===recyclePin;
+async function recycleIndex(){const value=await read('box-recycle-index',[]);return Array.isArray(value)?value:[];}
+async function purgeExpiredBoxes(){
+ const entries=await recycleIndex(),now=Date.now(),remaining=[];
+ for(const entry of entries){
+  if(!safeId(entry.id))continue;
+  if(Date.parse(entry.expiresAt)>now){remaining.push(entry);continue;}
+  // Never purge a restored box that is again active.
+  const active=await read('box-index',[]);
+  if(!active.includes(entry.id))await removeStoredBox(entry.id);
+ }
+ if(remaining.length!==entries.length)await write('box-recycle-index',remaining);
+ return remaining;
+}
+async function recycleBoxes(boxes,actor){
+ await purgeExpiredBoxes();
+ const active=await read('box-index',[]),recycled=await recycleIndex();
+ const now=new Date(),expiresAt=new Date(now.getTime()+recycleMs).toISOString();
+ for(const b of boxes){if(!active.includes(b.id))throw Error('Saved box not found');}
+ const next=recycled.filter(e=>!boxes.some(b=>b.id===e.id)).concat(boxes.map(b=>({id:b.id,name:b.name,type:b.type,deletedAt:now.toISOString(),expiresAt,deletedBy:actor})));
+ // Write recycle index first so the boxes are recoverable even if active-index write fails.
+ await write('box-recycle-index',next);
+ await write('box-index',active.filter(id=>!boxes.some(b=>b.id===id)));
+ return {ok:true,recycledBoxes:boxes.length,expiresAt};
+}
 // Manually added records are stored independently so a future catalog import cannot erase them.
 async function cat(){
  const [baseRows,manualRows]=await Promise.all([read('catalog',seedCatalog),read('catalog-manual',[])]);
@@ -148,7 +176,10 @@ async function parseCatalogPdf(buffer){
  return reconstructed.length>=flattened.length?reconstructed:flattened;
 }
 function parsePriceSheet(wb){const sh=wb.worksheets[0];if(!sh)throw Error('Workbook has no sheet');let hdr=0,part=0,core=0,price=0;for(let i=1;i<=Math.min(sh.rowCount,25);i++){const row=sh.getRow(i);const cells=row.values.map(v=>norm(typeof v==='object'?v?.text??v?.result??'':v));part=cells.indexOf('BASEPN');core=cells.indexOf('COREBASE');price=cells.indexOf('PRICE');if(part>0&&core>0&&price>0){hdr=i;break;}}if(!hdr)throw Error('Expected BASE PN, CORE BASE and PRICE columns');const rows=[];for(let i=hdr+1;i<=sh.rowCount;i++){const row=sh.getRow(i);const p=norm(row.getCell(part).value),c=norm(row.getCell(core).value);const val=row.getCell(price).value;const n=Number(typeof val==='object'?val?.result:val);if((p||c)&&Number.isFinite(n)&&val!==null&&val!=='')rows.push({basePart:p,coreBase:c,price:n,sourceRow:i});}return rows;}
-module.exports=function(app,auth){const json=require('express').json({limit:'1mb'});const manager=(req,res,next)=>{if(!auth.manager(req))return res.status(403).json({error:'Born Again Air manager access required'});next();};
+module.exports=function(app,auth){const json=require('express').json({limit:'1mb'});
+ // Background expiration check while this Render instance is running.
+ const recycleCleanupTimer=setInterval(()=>purgeExpiredBoxes().catch(e=>console.error('BAA recycle cleanup:',e.message)),60*60*1000);recycleCleanupTimer.unref?.();
+const manager=(req,res,next)=>{if(!auth.manager(req))return res.status(403).json({error:'Born Again Air manager access required'});next();};
 app.get('/api/baa/status',manager,async(req,res)=>{try{const [c,sheets,index]=await Promise.all([cat(),priceSheets(),read('box-index',[])]);res.json({catalog:c.length,prices:sheets.current.length,pricesA:sheets.a.length,pricesB:sheets.b.length,boxes:index.length,persistent:remote,warning:remote?null:'Local storage is temporary on Render. Configure Supabase Storage for persistence.'});}catch(e){res.status(500).json({error:e.message});}});
 app.get('/api/baa/lookup',manager,async(req,res)=>{try{res.json(lookup(await cat(),await priceSheets(),req.query.q));}catch(e){res.status(500).json({error:e.message});}});
 
@@ -388,18 +419,28 @@ app.post('/api/baa/prices/upload',manager,require('express').raw({type:['applica
 });
 app.get('/api/baa/boxes',manager,async(req,res)=>{try{const ids=await read('box-index',[]);const all=await Promise.all(ids.map(id=>read('box-'+id,null)));res.json(all.filter(Boolean).map(b=>({id:b.id,name:b.name,type:b.type,status:b.status,updatedAt:b.updatedAt,orderId:b.orderId||null,orderReference:b.orderReference||null,boxNumber:b.boxNumber||null,orderComplete:Boolean(b.orderComplete),totalQty:summary(b).totalQty,pricedTotal:summary(b).pricedTotal,unpriced:summary(b).unpriced})).reverse());}catch(e){res.status(500).json({error:e.message});}});
 app.post('/api/baa/boxes',manager,json,async(req,res)=>{try{const type=req.body.type;if(!['core-shipping','compressor-shipping','core-receiving'].includes(type))return res.status(400).json({error:'Invalid type'});const id=require('crypto').randomUUID();const b={id,name:String(req.body.name||type).slice(0,100),type,status:'draft',receivingTotal:null,items:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),createdBy:auth.user(req)};await write('box-'+id,b);const ids=await read('box-index',[]);ids.push(id);await write('box-index',ids);res.status(201).json(summary(b));}catch(e){res.status(500).json({error:e.message});}});
-// Manager-only deletion; the index is updated before removing the stored box.
-app.delete('/api/baa/boxes/:id',manager,async(req,res)=>{try{
+// Deletion requires server-side PIN verification; boxes remain stored for 14 days.
+app.delete('/api/baa/boxes/:id',manager,json,async(req,res)=>{try{
+ if(!validRecyclePin(req))return res.status(403).json({error:'Incorrect administrator PIN'});
  const id=req.params.id;if(!safeId(id))return res.sendStatus(400);
- const ids=await read('box-index',[]);
- if(!ids.includes(id))return res.status(404).json({error:'Saved box not found'});
- const box=await read('box-'+id,null);
- if(!box)return res.status(404).json({error:'Saved box not found'});
- await write('box-index',ids.filter(x=>x!==id));
- await removeStoredBox(id);
- res.json({ok:true,deleted:id});
+ const ids=await read('box-index',[]);if(!ids.includes(id))return res.status(404).json({error:'Saved box not found'});
+ const box=await read('box-'+id,null);if(!box)return res.status(404).json({error:'Saved box not found'});
+ res.json(await recycleBoxes([box],auth.user(req)));
  }catch(e){res.status(500).json({error:e.message});}
 });
+app.get('/api/baa/box-recycle-bin',manager,async(req,res)=>{try{
+ const entries=await purgeExpiredBoxes();res.json(entries.slice().reverse());
+ }catch(e){res.status(500).json({error:e.message});}});
+app.post('/api/baa/box-recycle-bin/:id/restore',manager,async(req,res)=>{try{
+ const id=req.params.id;if(!safeId(id))return res.sendStatus(400);
+ const entries=await purgeExpiredBoxes(),entry=entries.find(e=>e.id===id);
+ if(!entry)return res.status(404).json({error:'Box not found in Recycle Bin or retention expired'});
+ const box=await read('box-'+id,null);if(!box)return res.status(404).json({error:'Saved box data unavailable'});
+ const active=await read('box-index',[]);
+ if(!active.includes(id))await write('box-index',active.concat(id));
+ await write('box-recycle-index',entries.filter(e=>e.id!==id));
+ res.json({ok:true,restored:id});
+ }catch(e){res.status(500).json({error:e.message});}});
 app.get('/api/baa/boxes/:id',manager,async(req,res)=>{if(!safeId(req.params.id))return res.sendStatus(400);const b=await read('box-'+req.params.id,null);if(!b)return res.sendStatus(404);res.json(summary(b));});
 app.post('/api/baa/boxes/:id/items',manager,json,async(req,res)=>{try{const id=req.params.id;if(!safeId(id))return res.sendStatus(400);const b=await read('box-'+id,null);if(!b)return res.sendStatus(404);if(b.status!=='draft')return res.status(409).json({error:'Finished boxes cannot be edited'});const part=norm(req.body.part),core=norm(req.body.core),qty=Number(req.body.qty);if(!part&&!core)return res.status(400).json({error:'Enter a part or core number'});if(!Number.isSafeInteger(qty)||qty<1||qty>100000)return res.status(400).json({error:'Invalid quantity'});const matches=lookup(await cat(),await priceSheets(),part||core).matches.filter(x=>(!part||norm(x.part)===part)&&(!core||norm(x.core)===core));if(matches.length>1)return res.status(409).json({error:'Duplicate/ambiguous database match. Resolve before adding.'});if(matches.length===0&&b.type!=='compressor-shipping')return res.status(422).json({error:'Number not found in Born Again Air database. Add or correct the record first.'});if(matches.length===1){const m=matches[0];if(m.priceStatus==='ambiguous')return res.status(409).json({error:'Ambiguous price. Correct price sheet before adding.'});}const row=matches[0]||null;const p=part||row?.part||'',c=core||row?.core||'';const pricesRows=await priceSheets();const resolved=priceForSheets(pricesRows,p,c);if(resolved.priceStatus==='ambiguous')return res.status(409).json({error:'Conflicting prices for CORE BASE '+resolved.priceCoreBase+'. Manager review required.'});if(b.type==='core-shipping'&&resolved.priceStatus!=='matched')return res.status(422).json({error:'NOT ON PRICE SHEET — HOLD ASIDE. Print the label; do not add this core to a shipping box.'});const isCompressor=b.type==='compressor-shipping';
  const coreCharge=isCompressor?req.body.coreCharge:null;
@@ -501,16 +542,14 @@ app.post('/api/baa/compressor-orders/:id/complete',manager,json,async(req,res)=>
  if(!all.length)return res.sendStatus(404);if(all.some(b=>b.status!=='finished'))return res.status(409).json({error:'Finish every box first'});
  const first=all.find(b=>b.id===req.params.id);if(!first)return res.sendStatus(404);first.orderComplete=true;first.updatedAt=new Date().toISOString();await write('box-'+first.id,first);res.json({ok:true});
  }catch(e){res.status(500).json({error:e.message});}});
-// Delete a complete shipping order (all its boxes), manager-only; no other tenants touched.
+// Delete a complete BAA shipping order to the same recoverable 14-day bin.
 async function deleteShippingOrder(req,res,type){try{
+ if(!validRecyclePin(req))return res.status(403).json({error:'Incorrect administrator PIN'});
  const id=req.params.id;if(!safeId(id))return res.sendStatus(400);
  const ids=await read('box-index',[]);
  const all=(await Promise.all(ids.map(boxId=>read('box-'+boxId,null)))).filter(b=>b?.orderId===id&&b.type===type);
  if(!all.length)return res.status(404).json({error:'Order not found'});
- const removing=new Set(all.map(b=>b.id));
- await write('box-index',ids.filter(boxId=>!removing.has(boxId)));
- for(const b of all)await removeStoredBox(b.id);
- res.json({ok:true,deletedBoxes:all.length});
+ res.json(await recycleBoxes(all,auth.user(req)));
  }catch(e){res.status(500).json({error:e.message});}}
 app.delete('/api/baa/compressor-orders/:id',manager,(req,res)=>deleteShippingOrder(req,res,'compressor-shipping'));
 app.delete('/api/baa/core-orders/:id',manager,(req,res)=>deleteShippingOrder(req,res,'core-shipping'));
