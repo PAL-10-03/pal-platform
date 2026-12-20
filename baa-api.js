@@ -69,8 +69,7 @@ async function removeStoredBox(id){
 }
 // BAA-only, 14-day box recycle bin. The active index remains unchanged for other tenants.
 const recycleDays=14,recycleMs=recycleDays*24*60*60*1000;
-const recyclePin=String(process.env.BAA_BOX_DELETE_PIN||'225');
-const validRecyclePin=req=>String(req.body?.pin??'')===recyclePin;
+const validRecyclePin=req=>String(req.body?.pin??'').trim()==='225';
 async function recycleIndex(){const value=await read('box-recycle-index',[]);return Array.isArray(value)?value:[];}
 async function purgeExpiredBoxes(){
  const entries=await recycleIndex(),now=Date.now(),remaining=[];

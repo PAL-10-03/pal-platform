@@ -1,0 +1,1 @@
+V25 BAA-only update based on V24. Restores the original seven navigation tabs to one row; moves admin Recycle Bin button to the bottom right below the workspace; validates deletion PIN 225 on the server without environment variable overrides. No Newstart or core/pricing changes.

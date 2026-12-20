@@ -254,3 +254,6 @@ body{padding-bottom:54px}
 /* V23: Preserve lookup decision layout, make discard unmistakable and old-price alert red. */
 .baa-work button.baa-discard-yellow{background:#ffdf00!important;color:#161616!important;border:1px solid #d5ad00!important;font-weight:800!important}
 .baa-work .baa-previous-price-alert{color:#c90000!important;font-weight:900!important}
+
+/* BAA V25: keep the original seven-tab grid; place admin Recycle Bin below at right. */
+.baa-recycle-corner{display:flex;justify-content:flex-end;margin:14px 0 0}.baa-recycle-corner button{background:linear-gradient(150deg,#194e90,#1765bb);color:#fff;border:0;border-radius:10px;padding:12px 20px;font-weight:750;cursor:pointer}.baa-recycle-corner button.selected{background:#0a2e58;box-shadow:inset 0 0 0 2px #79b7f3}
