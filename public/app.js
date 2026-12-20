@@ -160,7 +160,7 @@ html,body{margin:0;padding:0;background:#fff;color:#000;font-family:Arial,Helvet
 .details{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1.4mm;padding-top:1mm}
 .field{display:flex;align-items:center;justify-content:center;gap:2mm}
 .field .key{font-size:9pt;font-weight:800;letter-spacing:.2px}
-.field .value{font-size:22pt;font-weight:900;line-height:1;white-space:nowrap}
+.field .value{font-size:15pt;font-weight:900;line-height:1;white-space:nowrap}
 .controls{padding:12px}.controls button{font:600 14px Arial;padding:8px 14px;cursor:pointer}
 @media screen{body{background:#f1f1f1}.label{background:white;box-shadow:0 1px 8px #bbb}}
 @media print{html,body{width:62mm;height:30mm;background:white}.controls{display:none}}
@@ -173,7 +173,7 @@ html,body{margin:0;padding:0;background:#fff;color:#000;font-family:Arial,Helvet
 .details{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1.4mm;padding-top:1mm}
 .field{display:flex;align-items:center;justify-content:center;gap:2mm}
 .field .key{font-size:9pt;font-weight:800;letter-spacing:.2px}
-.field .value{font-size:22pt;font-weight:900;line-height:1;white-space:nowrap}
+.field .value{font-size:15pt;font-weight:900;line-height:1;white-space:nowrap}
 .controls{padding:12px}.controls button{font:600 14px Arial;padding:8px 14px;cursor:pointer}
 @media screen{body{background:#f1f1f1}.label{background:white;box-shadow:0 1px 8px #bbb}}
 @media print{html,body{width:62mm;height:30mm;background:white}.controls{display:none}}
@@ -212,7 +212,7 @@ async function baaCoreIdentifiers(q='',offset=0,editing=null,adding=false){
  host.innerHTML='<p>Loading core identifiers…</p>';
  try{
   const d=await api('/core-identifiers?q='+encodeURIComponent(q)+'&offset='+offset);
-  const fields=[['coreNumber','Part Number'],['model','Model'],['rearHead','Rear Head'],['cylinder','Cylinder'],['frontHead','Front Head'],['grooves','# of Grooves']];
+  const fields=[['coreNumber','Part Number'],['model','Model'],['link','Link'],['rearHead','Rear Head'],['cylinder','Cylinder'],['frontHead','Front Head'],['grooves','Grooves'],['askBob','Ask Bob'],['notes','Notes']];
   const formValues=editing||{};
   const form=`
    <form id="baa-identifier-form" class="baa-identifier-form" style="margin:12px 0;${adding||editing?'':'display:none'}">
@@ -294,7 +294,7 @@ async function automationCenter(el){
 function baaOpenIdentifier(shipping){
  const host=document.getElementById('baa-content');if(!host)return;
  const previous=host.innerHTML;
- const fields=[['model','Model'],['rearHead','Rear Head'],['cylinder','Cylinder'],['frontHead','Front Head'],['grooves','# of Grooves']];
+ const fields=[['model','Model'],['rearHead','Rear Head'],['cylinder','Cylinder'],['frontHead','Front Head']];
  const panel=document.createElement('section');panel.className='baa-id-panel';
  panel.innerHTML=`<div class="baa-id-heading"><div><h2>Core Identification</h2><p>Enter any characteristics you can read. Leave unknown fields blank.</p></div><button type="button" id="baa-id-back" class="baa-id-secondary">${shipping?'Back to Box':'Back'}</button></div><form id="baa-id-form"><div class="baa-id-grid">${fields.map(([key,label])=>`<label>${label}<input name="${key}" autocomplete="off" placeholder="${label}"></label>`).join('')}</div><div class="baa-id-actions"><button type="submit" class="baa-id-primary">Identify Core</button><button type="reset" class="baa-id-secondary">Clear</button></div></form><div id="baa-id-results" aria-live="polite"></div>`;
  if(shipping){const old=host.querySelector('#baa-id-inline');if(old)old.remove();panel.id='baa-id-inline';const active=host.querySelector('#baa-active');if(active)active.prepend(panel);else host.prepend(panel);}else{host.classList.remove('baa-home');host.replaceChildren(panel);}
@@ -307,14 +307,14 @@ function baaOpenIdentifier(shipping){
   if(!Object.values(values).some(Boolean)){result.textContent='Enter at least one characteristic.';return;}
   result.textContent='Identifying…';
   try{const data=await api('/core-identifiers/identify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)});
-   const parts=data.partNumbers||[];
-   result.innerHTML=`<h3>${parts.length?parts.length+' possible Part Number'+(parts.length===1?'':'s'):'No Part Numbers available'}</h3>${data.ignored?.length?'<p class="baa-id-note">No surviving match for: '+data.ignored.map(k=>esc(fields.find(f=>f[0]===k)?.[1]||k)).join(', ')+'. Those readings were skipped.</p>':''}${parts.map((part,i)=>`<div class="baa-id-result"><strong>${esc(part)}</strong><div>${shipping?`<button type="button" data-id-use="${i}" class="baa-id-primary">Use in Find Match</button>`:''}<button type="button" data-id-print="${i}" class="baa-id-secondary">Print Label</button></div></div>`).join('')}`;
-   result.querySelectorAll('[data-id-use]').forEach(button=>button.onclick=()=>{const part=parts[Number(button.dataset.idUse)];const input=host.querySelector('#baa-search input[name="query"]');if(!input)return alert('Shipping search is not available');if(input.readOnly)return alert('Resolve the current lookup before identifying another core');input.value=part;close();input.focus();});
-   result.querySelectorAll('[data-id-print]').forEach(button=>button.onclick=()=>baaPrintIdentifiedCore(parts[Number(button.dataset.idPrint)]));
+   const matches=data.matches||[];
+   result.innerHTML=`<h3>${matches.length?matches.length+' ranked possible Part Number'+(matches.length===1?'':'s'):'No matching Part Numbers'}</h3>${matches.map((m,i)=>`<div class="baa-id-result baa-id-ranked"><div class="baa-id-result-main"><strong>${esc(m.part)}</strong><span class="baa-id-score">${m.score} matching reading${m.score===1?'':'s'}</span></div><div class="baa-id-details">${m.matched?.length?'<p>Matched: '+m.matched.map(k=>esc(fields.find(f=>f[0]===k)?.[1]||k)).join(', ')+'</p>':''}${m.grooves?.length?'<p><b>Grooves:</b> '+m.grooves.map(esc).join(', ')+'</p>':''}${m.notes?.length?'<p><b>Bob’s Notes:</b> '+m.notes.map(esc).join(' · ')+'</p>':''}${m.coreNumbers?.length?'<p><b>Core Number:</b> '+m.coreNumbers.map(esc).join(', ')+'</p>':'<p class="baa-id-note">Core Number not found in catalog.</p>'}</div><div class="baa-id-result-actions">${m.link?`<a href="${esc(m.link)}" target="_blank" rel="noopener noreferrer" class="baa-id-secondary baa-id-link">View Compressor</a>`:''}${shipping?`<button type="button" data-id-use="${i}" class="baa-id-primary">Use in Find Match</button>`:''}<button type="button" data-id-print="${i}" class="baa-id-secondary" ${m.coreNumbers?.length===1?'':'disabled title="Requires exactly one known Core Number"'}>Print Label</button></div></div>`).join('')}`;
+   result.querySelectorAll('[data-id-use]').forEach(button=>button.onclick=()=>{const part=matches[Number(button.dataset.idUse)].part;const input=host.querySelector('#baa-search input[name="query"]');if(!input)return alert('Shipping search is not available');if(input.readOnly)return alert('Resolve the current lookup before identifying another core');input.value=part;close();input.focus();});
+   result.querySelectorAll('[data-id-print]').forEach(button=>button.onclick=()=>{const m=matches[Number(button.dataset.idPrint)];if(m.coreNumbers?.length!==1)return alert('A single Core Number must be available before printing');baaPrintIdentifiedCore(m.part,m.coreNumbers[0]);});
   }catch(error){result.textContent=error.message;}
  };
 }
-function baaPrintIdentifiedCore(part){
+function baaPrintIdentifiedCore(part,core){
  const w=window.open('','_blank','width=550,height=350');if(!w)return alert('Allow popups to print labels');w.document.write(`<html><head><title>Born Again Air — Core Label</title><style>
 @page{size:62mm 30mm;margin:0}
 *{box-sizing:border-box}
@@ -324,9 +324,9 @@ html,body{margin:0;padding:0;background:#fff;color:#000;font-family:Arial,Helvet
 .details{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1.4mm;padding-top:1mm}
 .field{display:flex;align-items:center;justify-content:center;gap:2mm}
 .field .key{font-size:9pt;font-weight:800;letter-spacing:.2px}
-.field .value{font-size:22pt;font-weight:900;line-height:1;white-space:nowrap}
+.field .value{font-size:15pt;font-weight:900;line-height:1;white-space:nowrap}
 .controls{padding:12px}.controls button{font:600 14px Arial;padding:8px 14px;cursor:pointer}
 @media screen{body{background:#f1f1f1}.label{background:white;box-shadow:0 1px 8px #bbb}}
 @media print{html,body{width:62mm;height:30mm;background:white}.controls{display:none}}
-</style></head><body><div class="label"><div class="brand">BORN AGAIN AIR</div><div class="details"><div class="field"><span class="value">${esc(part)}</span></div></div></div><div class="controls"><button onclick="window.print()">Print Label</button></div></body></html>`);w.document.close();
+</style></head><body><div class="label"><div class="brand">BORN AGAIN AIR</div><div class="details"><div class="field"><span class="key">PART</span><span class="value">${esc(part)}</span></div><div class="field"><span class="key">CORE</span><span class="value">${esc(core)}</span></div></div></div><div class="controls"><button onclick="window.print()">Print Label</button></div></body></html>`);w.document.close();
 }

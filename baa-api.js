@@ -154,15 +154,15 @@ app.get('/api/baa/lookup',manager,async(req,res)=>{try{res.json(lookup(await cat
 
 // BAA-only, manually maintained Core Identifier Database. Separate storage from the 4S catalog.
 const coreIdentifierLock={busy:false};
-const coreIdentifierFields=['coreNumber','model','rearHead','cylinder','frontHead','grooves'];
+const coreIdentifierFields=['coreNumber','model','link','rearHead','cylinder','frontHead','grooves','askBob','notes'];
 const coreIdentifierKey=r=>coreIdentifierFields.map(f=>String(r[f]||'').trim().toLowerCase()).join('\u001f');
 function parseCoreIdentifier(body){
  const record={};
  for(const field of coreIdentifierFields){
-  if(field==='model'&&body?.[field]==null){record[field]='';continue;}
+  if(['model','link','askBob','notes'].includes(field)&&body?.[field]==null){record[field]='';continue;}
   if(typeof body?.[field]!=='string')return {error:'Invalid '+field+' value'};
   const value=body[field].trim();
-  if(value.length>(field==='coreNumber'?100:150))return {error:field+' is too long'};
+  if(value.length>(field==='link'?2048:field==='notes'?2000:field==='coreNumber'?100:300))return {error:field+' is too long'};
   record[field]=value;
  }
  if(!record.coreNumber)return {error:'Part Number is required'};
@@ -180,10 +180,10 @@ app.post('/api/baa/core-identifiers/upload',manager,require('express').raw({type
   const sheet=workbook.worksheets[0];if(!sheet)return res.status(400).json({error:'Workbook has no worksheet'});
   const normalizeHeader=x=>String(x||'').toLowerCase().replace(/[^a-z0-9#]/g,'');
   const headers=new Map();sheet.getRow(1).eachCell((cell,col)=>headers.set(normalizeHeader(cell.text),col));
-  const aliases={coreNumber:['partnumber','corenumber'],model:['model'],rearHead:['rearhead'],cylinder:['cylinder'],frontHead:['fronthead'],grooves:['#ofgrooves','numberofgrooves','grooves']};
+  const aliases={coreNumber:['partnumber','remanpart#','remanpartnumber','corenumber'],model:['model'],link:['link'],rearHead:['rearhead'],cylinder:['cylinder'],frontHead:['fronthead'],grooves:['#ofgrooves','numberofgrooves','grooves'],askBob:['askbob'],notes:['notes']};
   const columns={};for(const [key,opts] of Object.entries(aliases)){
    columns[key]=opts.map(x=>headers.get(normalizeHeader(x))).find(Boolean);
-   if(!columns[key]&&key!=='model')return res.status(400).json({error:'Missing Excel column: '+(key==='coreNumber'?'Part Number':key)});
+   if(!columns[key]&&!['model','link','askBob','notes'].includes(key))return res.status(400).json({error:'Missing Excel column: '+(key==='coreNumber'?'Part Number':key)});
   }
   if(sheet.rowCount>10001)return res.status(400).json({error:'Maximum 10,000 data rows per upload'});
   const incoming=[];
@@ -195,6 +195,7 @@ app.post('/api/baa/core-identifiers/upload',manager,require('express').raw({type
     // with a zero-padded Excel number format retain their displayed leading zeroes.
     let value=cell?.text||'';
     if(cell&&typeof cell.value==='number'&&/^0+$/.test(cell.numFmt||''))value=String(cell.value).padStart(cell.numFmt.length,'0');
+    if(field==='link'&&cell){const target=cell.hyperlink||(cell.value&&typeof cell.value==='object'&&cell.value.hyperlink);value=target||(/^https?:\/\//i.test(value)?value:'');}
     data[field]=String(value).replace(/^'+/,'').trim();
    }
    if(coreIdentifierFields.every(k=>!data[k]))continue;
@@ -214,24 +215,33 @@ app.post('/api/baa/core-identifiers/upload',manager,require('express').raw({type
  }catch(e){res.status(400).json({error:'Excel import failed: '+e.message});}finally{coreIdentifierLock.busy=false;}
 });
 // Read-only identification; grouped across all rows for each Part Number.
-const coreIdNormalize=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/O/g,'0').replace(/I/g,'1').replace(/S/g,'5');
+const coreIdNormalize=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/O/g,'0').replace(/I/g,'1').replace(/S/g,'5').replace(/G/g,'6');
 app.post('/api/baa/core-identifiers/identify',manager,json,async(req,res)=>{
  try{
-  const fields=['model','rearHead','cylinder','frontHead','grooves'];
+  const fields=['model','rearHead','cylinder','frontHead'];
   const entered={};
-  for(const field of fields){if(typeof req.body?.[field]!=='string'||req.body[field].length>150)return res.status(400).json({error:'Invalid '+field});entered[field]=coreIdNormalize(req.body[field]);}
+  for(const field of fields){if(typeof req.body?.[field]!=='string'||req.body[field].length>300)return res.status(400).json({error:'Invalid '+field});entered[field]=coreIdNormalize(req.body[field]);}
   if(!fields.some(field=>entered[field]))return res.status(400).json({error:'Enter at least one identification characteristic'});
   const rows=await read('core-identifiers',[]);
   if(!Array.isArray(rows))throw Error('Core identifier database unavailable');
   const grouped=new Map();
-  for(const row of rows){const part=String(row.coreNumber||'').trim();const key=coreIdNormalize(part);if(!key)continue;
-   if(!grouped.has(key))grouped.set(key,{partNumbers:new Set(),values:Object.fromEntries(fields.map(f=>[f,new Set()]))});
-   const group=grouped.get(key);group.partNumbers.add(part);
-   for(const field of fields){const val=coreIdNormalize(row[field]);if(val)group.values[field].add(val);}
+  for(const row of rows){const part=String(row.coreNumber||'').trim();const key=coreIdNormalize(part);if(!key||key==='NA')continue;
+   if(!grouped.has(key))grouped.set(key,{part,values:Object.fromEntries([...fields,'askBob'].map(f=>[f,new Set()])),notes:new Set(),grooves:new Set(),link:''});
+   const g=grouped.get(key);
+   for(const field of [...fields,'askBob']){const val=coreIdNormalize(row[field]);if(val)g.values[field].add(val);}
+   if(String(row.notes||'').trim())g.notes.add(String(row.notes).trim());
+   if(String(row.grooves||'').trim())g.grooves.add(String(row.grooves).trim());
+   const url=String(row.link||'').trim();if(!g.link&&/^https:\/\//i.test(url))g.link=url;
   }
-  let candidates=[...grouped.values()];const applied=[],ignored=[];
-  for(const field of fields){if(!entered[field])continue;const narrowed=candidates.filter(g=>g.values[field].has(entered[field]));if(narrowed.length){candidates=narrowed;applied.push(field);}else ignored.push(field);}
-  res.json({partNumbers:candidates.flatMap(g=>[...g.partNumbers]).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),applied,ignored,total:candidates.length});
+  const catalog=await cat();const coreMap=new Map();
+  for(const item of catalog){const key=coreIdNormalize(item.part);if(!coreMap.has(key))coreMap.set(key,new Set());if(item.core)coreMap.get(key).add(String(item.core));}
+  const matches=[];
+  for(const [key,g] of grouped){const matched=fields.filter(field=>entered[field]&&(g.values[field].has(entered[field])||(field!=='model'&&g.values.askBob.has(entered[field]))));
+   if(!matched.length)continue;
+   matches.push({part:g.part,score:matched.length,matched,link:g.link,notes:[...g.notes],grooves:[...g.grooves],coreNumbers:[...(coreMap.get(key)||[])]});
+  }
+  matches.sort((a,b)=>b.score-a.score||a.part.localeCompare(b.part,undefined,{numeric:true}));
+  res.json({matches,partNumbers:matches.map(m=>m.part),total:matches.length});
  }catch(e){res.status(500).json({error:e.message});}
 });
 app.get('/api/baa/core-identifiers',manager,async(req,res)=>{

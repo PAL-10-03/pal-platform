@@ -240,3 +240,13 @@ body{padding-bottom:54px}
 .baa-id-panel .baa-id-actions>button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;align-self:center;width:auto;min-width:112px;height:42px;min-height:42px;max-height:42px;margin:0;padding:0 18px;line-height:1.2;border-radius:7px;white-space:nowrap}
 .baa-id-panel .baa-id-actions>.baa-id-primary{min-width:148px;background:#2563a6;color:#fff}
 .baa-id-panel .baa-id-actions>.baa-id-secondary{background:#fff;color:#245a96;border-color:#b7cbe2}
+
+/* V20: ranked identification results, shared engine with separate box workflow. */
+.baa-id-result.baa-id-ranked{display:flex;flex-direction:column;align-items:stretch;gap:9px;padding:14px 16px}
+.baa-id-result .baa-id-result-main{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;width:100%}
+.baa-id-result .baa-id-details{display:block;width:100%;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.baa-id-result .baa-id-details p{margin:3px 0}
+.baa-id-result .baa-id-result-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.baa-id-score{background:#e7f1fc;color:#174f87;border-radius:5px;padding:5px 9px;font-weight:700;font-size:12px}
+.baa-id-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid #b7cbe2;border-radius:7px;padding:9px 13px;min-height:36px}
+.baa-id-result-actions button:disabled{opacity:.45;cursor:not-allowed}
