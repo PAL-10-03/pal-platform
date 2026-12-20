@@ -550,8 +550,8 @@ async function deleteShippingOrder(req,res,type){try{
  if(!all.length)return res.status(404).json({error:'Order not found'});
  res.json(await recycleBoxes(all,auth.user(req)));
  }catch(e){res.status(500).json({error:e.message});}}
-app.delete('/api/baa/compressor-orders/:id',manager,(req,res)=>deleteShippingOrder(req,res,'compressor-shipping'));
-app.delete('/api/baa/core-orders/:id',manager,(req,res)=>deleteShippingOrder(req,res,'core-shipping'));
+app.delete('/api/baa/compressor-orders/:id',manager,json,(req,res)=>deleteShippingOrder(req,res,'compressor-shipping'));
+app.delete('/api/baa/core-orders/:id',manager,json,(req,res)=>deleteShippingOrder(req,res,'core-shipping'));
 app.get('/api/baa/compressor-orders/:id/export',manager,async(req,res)=>{try{
  if(!safeId(req.params.id))return res.sendStatus(400);const ids=await read('box-index',[]);const boxes=(await Promise.all(ids.map(id=>read('box-'+id,null)))).filter(b=>b?.orderId===req.params.id&&b.type==='compressor-shipping').sort((a,b)=>a.boxNumber-b.boxNumber);
  if(!boxes.length)return res.sendStatus(404);const catalog=await cat();const models=new Map(catalog.filter(r=>r.model).map(r=>[norm(r.part),String(r.model)]));const wb=new ExcelJS.Workbook();wb.calcProperties.fullCalcOnLoad=true;
