@@ -249,9 +249,12 @@ const coreIdNormalize=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/
 app.post('/api/baa/core-identifiers/identify',manager,json,async(req,res)=>{
  try{
   const fields=['model','rearHead','cylinder','frontHead','askBob'];
+  const partNumber=req.body?.partNumber;
+  if(partNumber!==undefined&&(typeof partNumber!=='string'||partNumber.length>300))return res.status(400).json({error:'Invalid partNumber'});
+  const exactPart=coreIdNormalize(partNumber);
   const entered={};
   for(const field of fields){if(typeof req.body?.[field]!=='string'||req.body[field].length>300)return res.status(400).json({error:'Invalid '+field});entered[field]=coreIdNormalize(req.body[field]);}
-  if(!fields.some(field=>entered[field]))return res.status(400).json({error:'Enter at least one identification characteristic'});
+  if(!exactPart&&!fields.some(field=>entered[field]))return res.status(400).json({error:'Enter at least one identification characteristic'});
   const rows=await read('core-identifiers',[]);
   if(!Array.isArray(rows))throw Error('Core identifier database unavailable');
   const grouped=new Map();
@@ -266,7 +269,7 @@ app.post('/api/baa/core-identifiers/identify',manager,json,async(req,res)=>{
   const catalog=await cat();const coreMap=new Map();
   for(const item of catalog){const key=coreIdNormalize(item.part);if(!coreMap.has(key))coreMap.set(key,new Set());if(item.core)coreMap.get(key).add(String(item.core));}
   const matches=[];
-  for(const [key,g] of grouped){const matched=fields.filter(field=>entered[field]&&(g.values[field].has(entered[field])||(field!=='model'&&g.values.askBob.has(entered[field]))||(field==='askBob'&&['rearHead','cylinder','frontHead'].some(k=>g.values[k].has(entered[field])))));
+  for(const [key,g] of grouped){if(exactPart&&key!==exactPart)continue;const matched=exactPart?['partNumber']:fields.filter(field=>entered[field]&&(g.values[field].has(entered[field])||(field!=='model'&&g.values.askBob.has(entered[field]))||(field==='askBob'&&['rearHead','cylinder','frontHead'].some(k=>g.values[k].has(entered[field])))));
    if(!matched.length)continue;
    matches.push({part:g.part,score:matched.length,matched,link:g.link,notes:[...g.notes],grooves:[...g.grooves],coreNumbers:[...(coreMap.get(key)||[])]});
   }

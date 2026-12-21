@@ -300,7 +300,7 @@ async function automationCenter(el){
 function baaOpenIdentifier(shipping){
  const host=document.getElementById('baa-content');if(!host)return;
  const previous=host.innerHTML;
- const fields=[['model','Model'],['rearHead','Rear Head'],['cylinder','Cylinder'],['frontHead','Front Head'],['askBob','Ask Bob']];
+ const fields=[['partNumber','Part Number'],['model','Model'],['rearHead','Rear Head'],['cylinder','Cylinder'],['frontHead','Front Head'],['askBob','Ask Bob']];
  const panel=document.createElement('section');panel.className='baa-id-panel';
  panel.innerHTML=`<div class="baa-id-heading"><div><h2>Core Identification</h2><p>Enter any characteristics you can read. Leave unknown fields blank.</p></div><button type="button" id="baa-id-back" class="baa-id-secondary">${shipping?'Back to Box':'Back'}</button></div><form id="baa-id-form"><div class="baa-id-grid">${fields.map(([key,label])=>`<label>${label}<input name="${key}" autocomplete="off" placeholder="${label}"></label>`).join('')}</div><div class="baa-id-actions"><button type="submit" class="baa-id-primary">Identify Core</button><button type="reset" class="baa-id-secondary">Clear</button></div></form><div id="baa-id-results" aria-live="polite"></div>`;
  if(shipping){const old=host.querySelector('#baa-id-inline');if(old)old.remove();panel.id='baa-id-inline';const active=host.querySelector('#baa-active');if(active)active.prepend(panel);else host.prepend(panel);}else{host.classList.remove('baa-home');host.replaceChildren(panel);}
