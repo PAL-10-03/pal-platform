@@ -245,15 +245,27 @@ app.post('/api/baa/core-identifiers/upload',manager,require('express').raw({type
  }catch(e){res.status(400).json({error:'Excel import failed: '+e.message});}finally{coreIdentifierLock.busy=false;}
 });
 // Read-only identification; grouped across all rows for each Part Number.
-const coreIdNormalize=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/O/g,'0').replace(/I/g,'1').replace(/S/g,'5').replace(/G/g,'6');
+const coreIdNormalize=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/O/g,'0').replace(/I/g,'1').replace(/S/g,'5').replace(/G/g,'6').replace(/B/g,'8').replace(/Z/g,'2');
+// C and G are interchangeable for identification, but C and 6 are not.
+// Compare character-by-character to avoid transitive C -> G -> 6 matches.
+const coreIdMatchNormalize=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/O/g,'0').replace(/I/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2');
+const coreIdMatches=(left,right)=>{
+ const a=coreIdMatchNormalize(left),b=coreIdMatchNormalize(right);
+ if(!a||!b||a.length!==b.length)return false;
+ for(let i=0;i<a.length;i++){
+  if(a[i]===b[i])continue;
+  if(!((a[i]==='C'&&b[i]==='G')||(a[i]==='G'&&b[i]==='C')||(a[i]==='G'&&b[i]==='6')||(a[i]==='6'&&b[i]==='G')))return false;
+ }
+ return true;
+};
 app.post('/api/baa/core-identifiers/identify',manager,json,async(req,res)=>{
  try{
   const fields=['model','rearHead','cylinder','frontHead','askBob'];
   const partNumber=req.body?.partNumber;
   if(partNumber!==undefined&&(typeof partNumber!=='string'||partNumber.length>300))return res.status(400).json({error:'Invalid partNumber'});
-  const exactPart=coreIdNormalize(partNumber);
+  const exactPart=coreIdMatchNormalize(partNumber);
   const entered={};
-  for(const field of fields){if(typeof req.body?.[field]!=='string'||req.body[field].length>300)return res.status(400).json({error:'Invalid '+field});entered[field]=coreIdNormalize(req.body[field]);}
+  for(const field of fields){if(typeof req.body?.[field]!=='string'||req.body[field].length>300)return res.status(400).json({error:'Invalid '+field});entered[field]=coreIdMatchNormalize(req.body[field]);}
   if(!exactPart&&!fields.some(field=>entered[field]))return res.status(400).json({error:'Enter at least one identification characteristic'});
   const rows=await read('core-identifiers',[]);
   if(!Array.isArray(rows))throw Error('Core identifier database unavailable');
@@ -261,7 +273,7 @@ app.post('/api/baa/core-identifiers/identify',manager,json,async(req,res)=>{
   for(const row of rows){const part=String(row.coreNumber||'').trim();const key=coreIdNormalize(part);if(!key||key==='NA')continue;
    if(!grouped.has(key))grouped.set(key,{part,values:Object.fromEntries(fields.map(f=>[f,new Set()])),notes:new Set(),grooves:new Set(),link:''});
    const g=grouped.get(key);
-   for(const field of fields){const val=coreIdNormalize(row[field]);if(val)g.values[field].add(val);}
+   for(const field of fields){const val=coreIdMatchNormalize(row[field]);if(val)g.values[field].add(val);}
    if(String(row.notes||'').trim())g.notes.add(String(row.notes).trim());
    if(String(row.grooves||'').trim())g.grooves.add(String(row.grooves).trim());
    const url=String(row.link||'').trim();if(!g.link&&/^https:\/\//i.test(url))g.link=url;
@@ -269,7 +281,7 @@ app.post('/api/baa/core-identifiers/identify',manager,json,async(req,res)=>{
   const catalog=await cat();const coreMap=new Map();
   for(const item of catalog){const key=coreIdNormalize(item.part);if(!coreMap.has(key))coreMap.set(key,new Set());if(item.core)coreMap.get(key).add(String(item.core));}
   const matches=[];
-  for(const [key,g] of grouped){if(exactPart&&key!==exactPart)continue;const matched=exactPart?['partNumber']:fields.filter(field=>entered[field]&&(g.values[field].has(entered[field])||(field!=='model'&&g.values.askBob.has(entered[field]))||(field==='askBob'&&['rearHead','cylinder','frontHead'].some(k=>g.values[k].has(entered[field])))));
+  for(const [key,g] of grouped){if(exactPart&&!coreIdMatches(g.part,exactPart))continue;const matched=exactPart?['partNumber']:fields.filter(field=>entered[field]&&([...g.values[field]].some(v=>coreIdMatches(v,entered[field]))||(field!=='model'&&[...g.values.askBob].some(v=>coreIdMatches(v,entered[field])))||(field==='askBob'&&['rearHead','cylinder','frontHead'].some(k=>[...g.values[k]].some(v=>coreIdMatches(v,entered[field]))))));
    if(!matched.length)continue;
    matches.push({part:g.part,score:matched.length,matched,link:g.link,notes:[...g.notes],grooves:[...g.grooves],coreNumbers:[...(coreMap.get(key)||[])]});
   }
