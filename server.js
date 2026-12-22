@@ -45,7 +45,7 @@ function membership(req){
 function html(req,view,title){
   const state={view,publishableKey:process.env.CLERK_PUBLISHABLE_KEY||'',signedIn:isSignedIn(req),owner:isOwner(req),membership:membership(req),companies,dropbox:{'born-again-air':process.env.PAL_BAA_DROPBOX_URL||'',newstart:process.env.PAL_NEWSTART_DROPBOX_URL||''}};
   const safe=JSON.stringify(state).replace(/</g,'\\u003c');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f5ef"><title>${title} | PAL Business Solutions</title><link rel="stylesheet" href="/assets/style.css?v=baa-core-identifier-v23-20261220"></head><body><div id="app"></div><script id="pal-state" type="application/json">${safe}</script>${view==='newstart'?'<script src="/assets/newstart-ops.js?v=20261108" defer></script>':''}${view==='home'?'<link rel="stylesheet" href="/assets/pal-landing.css?v=3">':''}${(view==='login'||view==='register')?'<link rel="stylesheet" href="/assets/pal-auth-theme.css?v=2">':''}<script src="/assets/app.js?v=baa-core-identifier-v23-20261220" defer></script>${view==='home'?'<script src="/assets/pal-landing.js?v=11" defer></script>':''}<footer class="pal-legal-footer"><span>© 2026 PAL Business Solutions, LLC</span><span class="pal-legal-separator"> · </span><a href="/terms">Terms of Service</a><span class="pal-legal-separator"> · </span><a href="/privacy">Privacy Policy</a><span class="pal-legal-separator"> · </span><a href="mailto:admin@palbiz.app?subject=PAL%20Customer%20Support" style="color:#8c94a3;font-size:inherit;text-decoration:none">Contact Support</a></footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f5ef"><title>${title} | PAL Business Solutions</title><link rel="stylesheet" href="/assets/style.css?v=baa-core-identifier-v23-20261220"></head><body><div id="app"></div><script id="pal-state" type="application/json">${safe}</script>${view==='newstart'?'<script src="/assets/newstart-ops.js?v=20261108" defer></script>':''}${view==='home'?'<link rel="stylesheet" href="/assets/pal-landing.css?v=3">':''}${(view==='login'||view==='register')?'<link rel="stylesheet" href="/assets/pal-auth-theme.css?v=2">':''}<script src="/assets/app.js?v=baa-core-suppliers-v31-20261222" defer></script>${view==='home'?'<script src="/assets/pal-landing.js?v=11" defer></script>':''}<footer class="pal-legal-footer"><span>© 2026 PAL Business Solutions, LLC</span><span class="pal-legal-separator"> · </span><a href="/terms">Terms of Service</a><span class="pal-legal-separator"> · </span><a href="/privacy">Privacy Policy</a><span class="pal-legal-separator"> · </span><a href="mailto:admin@palbiz.app?subject=PAL%20Customer%20Support" style="color:#8c94a3;font-size:inherit;text-decoration:none">Contact Support</a></footer></body></html>`;
 }
 function requireOwner(req,res,next){if(!isSignedIn(req))return res.status(401).json({error:'Sign in required'});if(!isOwner(req))return res.status(403).json({error:'Owner access required'});next();}
 function requireCompany(req,res,next){const c=req.params.company;if(!companies.some(x=>x.id===c))return res.status(404).json({error:'Company not found'});if(!membership(req).companies.includes(c))return res.status(403).json({error:'No access to this company'});next();}
@@ -222,6 +222,65 @@ app.post('/api/baa/documents',baaDocumentAccess,express.raw({type:'application/o
  if(!(isPdf&&/\.pdf$/i.test(name)||isPng&&/\.png$/i.test(name)||isJpg&&/\.jpe?g$/i.test(name)||isXlsx&&/\.xlsx$/i.test(name)||isXls&&/\.xls$/i.test(name)||isCsv&&/\.csv$/i.test(name)))return res.status(400).json({error:'File contents do not match the supported document type'});
  const id=require('crypto').randomBytes(6).toString('hex');const stored=`${Date.now()}-${id}-${name}`;
  try{const r=await fetch(`${supaUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${req.query.collection==='permanent'?'born-again-air/permanent/':baaDocPrefix}${encodeURIComponent(stored)}`,{method:'POST',headers:storageHeaders({'Content-Type':'application/octet-stream','x-upsert':'false'}),body:req.body});if(!r.ok)return storageError(res);if(req.query.collection!=='permanent')await palDb('pal_document_status',{method:'POST',query:'on_conflict=tenant,storage_path',prefer:'resolution=merge-duplicates',body:{tenant:'born-again-air',storage_path:baaDocPrefix+stored,retention_class:'unclassified',processing_status:'uploaded',hold:true}});res.status(201).json({ok:true,name:stored,collection:req.query.collection==='permanent'?'permanent':'accounting',uploaded_at:new Date().toISOString()});}catch(e){console.error('BAA document upload',e.message);storageError(res);}
+});
+// BAA Core Suppliers: private, tenant-scoped permanent records only.
+// Does not read or write the existing BAA box/pricing systems.
+const supplierPrefix='born-again-air/core-suppliers/';
+const supplierIdOK=id=>/^[a-f0-9]{24}$/.test(String(id||''));
+const supplierPath=id=>supplierPrefix+id+'.json';
+async function supplierObject(path,method='GET',body=null,type='application/json'){
+ const r=await fetch(`${supaUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${path}`,{method,headers:storageHeaders(method==='GET'?{}:{'Content-Type':type,'x-upsert':'true'}),...(body?{body}:{})});
+ if(!r.ok)throw Error('Private supplier storage request failed ('+r.status+')');return r;
+}
+async function supplierRead(id){const r=await supplierObject(supplierPath(id));return r.json();}
+async function supplierWrite(data){await supplierObject(supplierPath(data.id),'POST',Buffer.from(JSON.stringify(data)));}
+app.get('/api/baa/core-suppliers',baaManagerAccess,async(_req,res)=>{
+ if(!storageReady)return res.status(503).json({error:'Private storage not configured'});
+ try{
+  const r=await fetch(`${supaUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`,{method:'POST',headers:storageHeaders({'Content-Type':'application/json'}),body:JSON.stringify({prefix:supplierPrefix,limit:1000,sortBy:{column:'name',order:'asc'}})});
+  if(!r.ok)throw Error('Unable to list suppliers');const entries=await r.json();
+  const ids=(Array.isArray(entries)?entries:[]).map(x=>x.name).filter(x=>/^[a-f0-9]{24}\.json$/.test(x)).map(x=>x.slice(0,24));
+  const results=await Promise.allSettled(ids.map(supplierRead));
+  res.set('Cache-Control','no-store');res.json({suppliers:results.filter(x=>x.status==='fulfilled').map(x=>x.value).sort((a,b)=>a.name.localeCompare(b.name))});
+ }catch(e){console.error('Core supplier list:',e.message);storageError(res);}
+});
+app.post('/api/baa/core-suppliers',baaManagerAccess,express.json({limit:'12kb'}),async(req,res)=>{
+ if(!storageReady)return res.status(503).json({error:'Private storage not configured'});
+ const name=String(req.body?.name||'').trim(),type=req.body?.pricingType;
+ const rate=type==='flat'?Number(req.body?.flatRate):null;
+ if(!name||name.length>120||!['flat','list'].includes(type)||type==='flat'&&(!Number.isFinite(rate)||rate<0||rate>1000000))return res.status(400).json({error:'Enter a supplier name and valid pricing option'});
+ const id=crypto.randomBytes(12).toString('hex');const record={id,name,pricingType:type,flatRate:rate,priceList:null,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+ try{await supplierWrite(record);res.status(201).json({supplier:record});}catch(e){console.error('Supplier create:',e.message);storageError(res);}
+});
+app.put('/api/baa/core-suppliers/:id',baaManagerAccess,express.json({limit:'12kb'}),async(req,res)=>{
+ if(!supplierIdOK(req.params.id))return res.status(400).json({error:'Invalid supplier'});
+ const name=String(req.body?.name||'').trim(),type=req.body?.pricingType;
+ const rate=type==='flat'?Number(req.body?.flatRate):null;
+ if(!name||name.length>120||!['flat','list'].includes(type)||type==='flat'&&(!Number.isFinite(rate)||rate<0||rate>1000000))return res.status(400).json({error:'Enter valid supplier information'});
+ try{const previous=await supplierRead(req.params.id);const record={...previous,name,pricingType:type,flatRate:rate,updatedAt:new Date().toISOString()};await supplierWrite(record);res.json({supplier:record});}catch(e){console.error('Supplier update:',e.message);storageError(res);}
+});
+app.post('/api/baa/core-suppliers/:id/price-list',baaManagerAccess,express.raw({type:'application/octet-stream',limit:'8mb'}),async(req,res)=>{
+ if(!supplierIdOK(req.params.id))return res.status(400).json({error:'Invalid supplier'});
+ let filename;try{filename=decodeURIComponent(String(req.headers['x-pal-filename']||''));}catch{return res.status(400).json({error:'Invalid filename'});}
+ if(!/^[a-zA-Z0-9][a-zA-Z0-9._ ()-]{0,119}\.(xlsx|csv)$/i.test(filename)||!Buffer.isBuffer(req.body)||req.body.length<4)return res.status(400).json({error:'Upload an Excel .xlsx or .csv price list'});
+ const xlsx=/\.xlsx$/i.test(filename);const bytes=req.body;
+ if(xlsx&&!bytes.subarray(0,4).equals(Buffer.from([80,75,3,4])))return res.status(400).json({error:'Invalid Excel file'});
+ if(!xlsx&&(bytes.includes(0)||!bytes.toString('utf8',0,Math.min(bytes.length,65536)).includes(',')))return res.status(400).json({error:'Invalid CSV file'});
+ try{
+  const record=await supplierRead(req.params.id);
+  const stored=`${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${xlsx?'xlsx':'csv'}`;
+  const filePath=supplierPrefix+req.params.id+'/'+stored;
+  await supplierObject(filePath,'POST',bytes,xlsx?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv');
+  record.priceList={filename,path:filePath,uploadedAt:new Date().toISOString()};record.updatedAt=new Date().toISOString();await supplierWrite(record);
+  res.json({supplier:record});
+ }catch(e){console.error('Supplier price list upload:',e.message);storageError(res);}
+});
+app.get('/api/baa/core-suppliers/:id/price-list',baaManagerAccess,async(req,res)=>{
+ if(!supplierIdOK(req.params.id))return res.status(400).json({error:'Invalid supplier'});
+ try{const record=await supplierRead(req.params.id);if(!record.priceList)return res.status(404).json({error:'No price list uploaded'});
+  const r=await supplierObject(record.priceList.path);const bytes=Buffer.from(await r.arrayBuffer());
+  res.set('Cache-Control','no-store');res.set('Content-Type',/\.csv$/i.test(record.priceList.filename)?'text/csv':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');res.set('Content-Disposition',`attachment; filename="${record.priceList.filename.replace(/[^a-zA-Z0-9._ -]/g,'_')}"`);res.send(bytes);
+ }catch(e){console.error('Supplier price list download:',e.message);storageError(res);}
 });
 // Fail-closed manual accounting deletion policy. Missing or ambiguous records are protected.
 function manualDeletionAllowed(paths,statuses){
