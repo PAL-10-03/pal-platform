@@ -176,6 +176,7 @@ async function parseCatalogPdf(buffer){
 }
 function parsePriceSheet(wb){const sh=wb.worksheets[0];if(!sh)throw Error('Workbook has no sheet');let hdr=0,part=0,core=0,price=0;for(let i=1;i<=Math.min(sh.rowCount,25);i++){const row=sh.getRow(i);const cells=row.values.map(v=>norm(typeof v==='object'?v?.text??v?.result??'':v));part=cells.indexOf('BASEPN');core=cells.indexOf('COREBASE');price=cells.indexOf('PRICE');if(part>0&&core>0&&price>0){hdr=i;break;}}if(!hdr)throw Error('Expected BASE PN, CORE BASE and PRICE columns');const rows=[];for(let i=hdr+1;i<=sh.rowCount;i++){const row=sh.getRow(i);const p=norm(row.getCell(part).value),c=norm(row.getCell(core).value);const val=row.getCell(price).value;const n=Number(typeof val==='object'?val?.result:val);if((p||c)&&Number.isFinite(n)&&val!==null&&val!=='')rows.push({basePart:p,coreBase:c,price:n,sourceRow:i});}return rows;}
 module.exports=function(app,auth){const json=require('express').json({limit:'1mb'});
+require('./baa-v33')(app,{read,write,priceSheets,priceFor,auth,manager:(req,res,next)=>auth.manager(req)?next():res.status(403).json({error:'BAA manager access required'}),norm});
  // Background expiration check while this Render instance is running.
  const recycleCleanupTimer=setInterval(()=>purgeExpiredBoxes().catch(e=>console.error('BAA recycle cleanup:',e.message)),60*60*1000);recycleCleanupTimer.unref?.();
 const manager=(req,res,next)=>{if(!auth.manager(req))return res.status(403).json({error:'Born Again Air manager access required'});next();};
@@ -427,6 +428,7 @@ app.post('/api/baa/prices/upload',manager,require('express').raw({type:['applica
    :{current:old.current,a:sheet==='a'?rows:old.a,b:sheet==='b'?rows:old.b};
   // One atomic object replacement, rather than writing history and current separately.
   await write('price-bundle',next);
+  if(sheet==='current')await app.locals.baaV33PriceRecheck?.().catch(e=>console.error('V33 price match refresh:',e.message));
   res.json({ok:true,count:rows.length,sheet,rotated:sheet==='current'});
  }catch(e){res.status(422).json({error:e.message});}
  finally{priceUploadLock.busy=false;}
