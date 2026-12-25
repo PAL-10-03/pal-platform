@@ -89,17 +89,17 @@ module.exports=function(app,{read,write,priceSheets,priceFor,auth,manager,norm})
   const first=ws.rowCount+1;
   for(const x of grouped.values()){
    const n=ws.rowCount+1;
-   ws.addRow([x.part,x.qty,x.price===null||x.price===undefined?'VERIFY':Number(x.price),x.price===null||x.price===undefined?'VERIFY':{formula:`B${n}*C${n}`}]);
+   ws.addRow([x.part,x.qty,x.price===null||x.price===undefined?'VERIFY':Number(x.price),x.price===null||x.price===undefined?'VERIFY':{formula:`B${n}*C${n}`,result:Math.round(x.qty*x.price*100)/100}]);
    if(typeof x.price==='number'&&Number.isFinite(x.price)){moneyCell(ws.getCell(`C${n}`));moneyCell(ws.getCell(`D${n}`));}
   }
   return {first,last:ws.rowCount};
  }
- function totalFormula(ws,label,range){const n=ws.rowCount+1;ws.addRow([label,'','',range.last>=range.first?{formula:`SUM(D${range.first}:D${range.last})`}:0]);moneyCell(ws.getCell(`D${n}`));ws.getRow(n).font={bold:true};return n;}
+ function totalFormula(ws,label,range){const n=ws.rowCount+1;const total=range.last>=range.first?Array.from({length:range.last-range.first+1},(_,i)=>ws.getCell(`D${range.first+i}`).value).reduce((sum,v)=>sum+(Number(v?.result)||0),0):0;ws.addRow([label,'','',range.last>=range.first?{formula:`SUM(D${range.first}:D${range.last})`,result:Math.round(total*100)/100}:0]);moneyCell(ws.getCell(`D${n}`));ws.getRow(n).font={bold:true};return n;}
  function exportResponse(res,wb,name){res.set('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');res.set('Content-Disposition',`attachment; filename="${name}"`);return wb.xlsx.writeBuffer().then(buffer=>res.send(Buffer.from(buffer)));}
  app.get('/api/baa/v33/export/purchase-order/:id',manager,async(req,res)=>{try{
   const s=await state(),r=s.reports.find(x=>x.id===req.params.id&&x.supplierId!=='found-in-shop');
   if(!r)return res.status(404).json({error:'Supplier report not found'});
-  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Purchase Order');ws.columns=[{width:29},{width:15},{width:23},{width:23}];
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Purchase Order');wb.calcProperties.fullCalcOnLoad=true;ws.columns=[{width:29},{width:15},{width:23},{width:23}];
   ws.addRow(['PURCHASE ORDER']);ws.getRow(1).font={bold:true,size:16};
   ws.addRow(['Supplier',r.supplierName]);ws.addRow([]);
   ws.addRow(['Part Number','Quantity','Supplier Cost / Unit','Total Cost']);ws.getRow(4).font={bold:true};
@@ -111,7 +111,7 @@ module.exports=function(app,{read,write,priceSheets,priceFor,auth,manager,norm})
  }catch(e){res.status(500).json({error:e.message});}});
  app.get('/api/baa/v33/export/projection/:id',manager,async(req,res)=>{try{
   const s=await state(),r=s.reports.find(x=>x.id===req.params.id);if(!r)return res.status(404).json({error:'Supplier report not found'});
-  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Profitability Projection'),p=projections(r);
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Profitability Projection'),p=projections(r);wb.calcProperties.fullCalcOnLoad=true;
   ws.columns=[{width:36},{width:17},{width:25},{width:24}];
   ws.addRow([r.supplierName+' | Profitability Projection']);ws.getRow(1).font={bold:true,size:15};
   ws.addRow(['Status',r.status]);ws.addRow([]);
@@ -124,14 +124,14 @@ module.exports=function(app,{read,write,priceSheets,priceFor,auth,manager,norm})
   const costTotal=missing?null:totalFormula(ws,'Total Supplier Purchase Cost',costs);
   if(missing)ws.addRow(['Total Supplier Purchase Cost','','','VERIFY PRICING']);
   ws.addRow([]);ws.addRow(['Scrap Pieces',p.scrap??'Pending']);ws.addRow(['Estimated Scrap Pounds',p.estimatedScrapLbs??'Pending']);ws.addRow([]);
-  const revenueRow=ws.rowCount+1;ws.addRow(['Total Projected Revenue','','',{formula:`D${good}+D${nobuy}`}]);moneyCell(ws.getCell(`D${revenueRow}`));
-  const profitRow=ws.rowCount+1;ws.addRow(['Projected Profit','','',missing?'VERIFY PRICING':{formula:`D${revenueRow}-D${costTotal}`}]);if(!missing)moneyCell(ws.getCell(`D${profitRow}`));
-  const marginRow=ws.rowCount+1;ws.addRow(['Projected Margin','','',missing?'VERIFY PRICING':{formula:`IF(D${revenueRow}=0,0,D${profitRow}/D${revenueRow})`}]);if(!missing)ws.getCell(`D${marginRow}`).numFmt='0.0%';
+  const revenueRow=ws.rowCount+1;ws.addRow(['Total Projected Revenue','','',{formula:`D${good}+D${nobuy}`,result:p.projectedSales}]);moneyCell(ws.getCell(`D${revenueRow}`));
+  const profitRow=ws.rowCount+1;ws.addRow(['Projected Profit','','',missing?'VERIFY PRICING':{formula:`D${revenueRow}-D${costTotal}`,result:p.projectedProfit}]);if(!missing)moneyCell(ws.getCell(`D${profitRow}`));
+  const marginRow=ws.rowCount+1;ws.addRow(['Projected Margin','','',missing?'VERIFY PRICING':{formula:`IF(D${revenueRow}=0,0,D${profitRow}/D${revenueRow})`,result:p.projectedSales?p.projectedProfit/p.projectedSales:0}]);if(!missing)ws.getCell(`D${marginRow}`).numFmt='0.0%';
   ws.addRow(['Projected Profit + Scrap',missing?'VERIFY PRICING':'Pending']);
   // Replace formula reference with the actual scrap-weight row, not a relative guess.
   const scrapWeightRow=ws.getRows(1,ws.rowCount).find(x=>x.getCell(1).value==='Estimated Scrap Pounds')?.number;
   const summary=ws.getRow(ws.rowCount).getCell(2);
-  if(!missing&&scrapWeightRow)summary.value={formula:`TEXT(D${profitRow},"$#,##0.00")&" + "&IF(ISNUMBER(B${scrapWeightRow}),B${scrapWeightRow}&" pounds","Pending")`};
+  if(!missing&&scrapWeightRow)summary.value={formula:`TEXT(D${profitRow},"$#,##0.00")&" + "&IF(ISNUMBER(B${scrapWeightRow}),B${scrapWeightRow}&" pounds","Pending")`,result:`$${p.projectedProfit.toFixed(2)} + ${p.estimatedScrapLbs===null?"Pending":p.estimatedScrapLbs+" pounds"}`};
   ws.addRow([]);ws.addRow(['Profitability Projection: Not on Buy List cores are valued at $10 each.']);ws.addRow(['This projection excludes additional revenue from future Current Price Lists.']);
   await exportResponse(res,wb,`BAA_${r.supplierName.replace(/[^a-z0-9_-]/gi,'_')}_Profitability_Projection.xlsx`);
  }catch(e){res.status(500).json({error:e.message});}});

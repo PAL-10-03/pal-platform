@@ -257,3 +257,8 @@ body{padding-bottom:54px}
 
 /* BAA V25: keep the original seven-tab grid; place admin Recycle Bin below at right. */
 .baa-recycle-corner{display:flex;justify-content:flex-end;margin:14px 0 0}.baa-recycle-corner button{background:linear-gradient(150deg,#194e90,#1765bb);color:#fff;border:0;border-radius:10px;padding:12px 20px;font-weight:750;cursor:pointer}.baa-recycle-corner button.selected{background:#0a2e58;box-shadow:inset 0 0 0 2px #79b7f3}
+
+/* Persistent, prominent current-price-list inventory match notice. */
+.v33-match-attention{border:3px solid #b45309;background:#fff4d6;color:#552d00;padding:20px 24px;border-radius:10px;margin:16px 0 22px;box-shadow:0 3px 10px rgba(0,0,0,.10)}
+.v33-match-attention-heading{font-size:clamp(1.25rem,2.5vw,1.8rem);font-weight:900;letter-spacing:.015em;line-height:1.25}
+.v33-match-attention p{font-size:1.05rem;margin:10px 0}
