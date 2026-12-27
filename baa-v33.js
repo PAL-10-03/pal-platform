@@ -37,6 +37,10 @@ module.exports=function(app,{read,write,priceSheets,priceFor,auth,manager,norm})
  if(cost===null&&supplier&&supplier.pricingType!=='flat'&&supplier.priceList?.path&&Number.isFinite(sale)&&sale>=0){
    cost=Math.round((sale*70/100)+Number.EPSILON);
    purchasePriceSource='70-percent-current-price-fallback';
+ }
+ // Double-missing mislabeled cores from a list-priced supplier are purchased at $7.50.
+ if(cost===null&&kind==='not-on-buy-list'&&supplier&&supplier.pricingType!=='flat'&&(sale===null||!Number.isFinite(sale))){
+   cost=7.5;purchasePriceSource='not-on-buy-list-flat-7.50';
  }if(kind==='good'&&(sale===null||!Number.isFinite(sale)))fail('Part is not on Current Price List. Use Not on Buy List');const item={id:crypto.randomUUID(),kind,part,qty,purchasePrice:cost,purchasePriceSource,salePrice:kind==='good'?sale:10,boxId:req.body.boxId||null,orderId:req.body.orderId||null,at:stamp()};r.items.push(item);if(kind==='not-on-buy-list'){s.inventory[part]=(s.inventory[part]||0)+qty;s.movements.push({id:crypto.randomUUID(),at:item.at,part,qty,action:'intake',source:r.name,reportId:r.id});}return {item,projection:projections(r)};}));
  app.post('/api/baa/v33/inventory',manager,json,async(req,res)=>mutate(res,async s=>{const part=norm(req.body.part),qty=Number(req.body.qty);if(!safePart(part)||!Number.isSafeInteger(qty)||qty===0||Math.abs(qty)>100000)fail('Enter a part and a nonzero whole-number adjustment');if((s.inventory[part]||0)+qty<0)fail('Insufficient inventory');s.inventory[part]=(s.inventory[part]||0)+qty;if(s.inventory[part]===0)delete s.inventory[part];s.movements.push({id:crypto.randomUUID(),at:stamp(),part,qty,action:qty>0?'manual-add':'manual-remove',source:'Found in Shop',reason:String(req.body.reason||'Manual adjustment').slice(0,200)});return {inventory:s.inventory};}));
  app.post('/api/baa/v33/inventory/edit',manager,json,async(req,res)=>mutate(res,async s=>{const part=norm(req.body.part),newPart=norm(req.body.newPart),quantity=Number(req.body.quantity);if(!safePart(part)||!safePart(newPart)||!Number.isSafeInteger(quantity)||quantity<0||quantity>100000)fail('Valid part number and nonnegative whole quantity required');const old=s.inventory[part];if(!old)fail('Inventory entry no longer exists',409);if(part!==newPart&&s.inventory[newPart])fail('Destination part already exists; edit its existing quantity instead',409);delete s.inventory[part];if(quantity)s.inventory[newPart]=quantity;s.movements.push({id:crypto.randomUUID(),at:stamp(),part,qty:-old,action:'manager-correction-remove',source:'Inventory correction',reason:String(req.body.reason||'Edit').slice(0,200)});if(quantity)s.movements.push({id:crypto.randomUUID(),at:stamp(),part:newPart,qty:quantity,action:'manager-correction-add',source:'Inventory correction',reason:String(req.body.reason||'Edit').slice(0,200)});s.matches=await matches(s);return {inventory:s.inventory};}));
@@ -60,9 +64,7 @@ module.exports=function(app,{read,write,priceSheets,priceFor,auth,manager,norm})
    if(resolved.price===null||!Number.isFinite(resolved.price))fail('Part must have a current unambiguous 4 Seasons selling price',409);
    const ids=await read('box-index',[]);if(!ids.includes(boxId))fail('Box not found in active orders',404);
    boxKey='box-'+boxId;const box=await read(boxKey,null);
-   if(!box||box.type!=='core-shipping'||box.orderId!==orderId||box.status!=='draft'||box.orderComplete)fail('Select a draft box in an open Core Shipping order',409);
-   const boxes=await Promise.all(ids.map(id=>read('box-'+id,null)));
-   if(boxes.some(x=>x?.orderId===orderId&&x.orderComplete))fail('Order already completed',409);
+   if(!box||box.type!=='core-shipping'||box.orderId!==orderId||!['draft','finished'].includes(box.status))fail('Select an existing Core Shipping box',409);
    original=JSON.parse(JSON.stringify(box));
    const matches=box.items.filter(x=>norm(x.part)===part);
    if(matches.some(x=>x.price!==resolved.price))fail('Existing box contains this part at a different price. Review it before transfer.',409);
@@ -105,7 +107,12 @@ module.exports=function(app,{read,write,priceSheets,priceFor,auth,manager,norm})
   ws.addRow(['PURCHASE ORDER']);ws.getRow(1).font={bold:true,size:16};
   ws.addRow(['Supplier',r.supplierName]);ws.addRow([]);
   ws.addRow(['Part Number','Quantity','Supplier Cost / Unit','Total Cost']);ws.getRow(4).font={bold:true};
-  const range=lineItems(ws,purchaseRows(r),'purchasePrice');
+  const purchased=purchaseRows(r);
+  const range=lineItems(ws,purchased,'purchasePrice');
+  const qtyRow=ws.rowCount+1;
+  const totalQuantity=purchased.reduce((sum,x)=>sum+Number(x.qty||0),0);
+  ws.addRow(['TOTAL QUANTITY',range.last>=range.first?{formula:`SUM(B${range.first}:B${range.last})`,result:totalQuantity}:0]);
+  ws.getRow(qtyRow).font={bold:true};
   const missing=r.items.some(x=>x.purchasePrice===null||x.purchasePrice===undefined)||(r.scrapPieces>0&&(r.scrapUnitPrice===null||r.scrapUnitPrice===undefined));
   if(missing){ws.addRow(['Total Supplier Cost','','','VERIFY PRICING']);ws.addRow(['Supplier Pricing Verification Required']);}
   else totalFormula(ws,'Total Supplier Cost',range);

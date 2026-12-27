@@ -1,0 +1,7 @@
+PAL V33 Follow-up: Supplier double-missing price, Purchase Order quantities, and recovery transfer
+- For list-priced suppliers, when a discarded/mislabeled core has no supplier-listed purchase price AND no current 4 Seasons selling price, supplier purchase cost defaults to $7.50/unit. Supplier-listed prices take precedence; 70% of current 4 Seasons price remains the fallback when a current selling price exists. Flat-rate supplier agreement remains unchanged.
+- Not on Buy List projected resale remains $10/unit.
+- Purchase Order includes TOTAL QUANTITY with an Excel SUM formula and cached total, including scrap pieces.
+- Recovery transfer allows any existing Core Shipping box, draft or finished, in existing orders, including Box 1. Inventory movements and box audit remain recorded; mismatched existing line prices are still rejected.
+- Newstart and tenant isolation code left unchanged.
+TEST: PN 67001 was checked absent in supplied BAAI November and SMP December Excel workbooks. Test as discarded core under A1 with November supplier list and December Current Price List, expected purchase cost $7.50, projected resale $10. Gold flat $14 remains $14. To test recovered inventory, add PN 67001 to a *test* Current Price List at a chosen price, reupload, then select an existing box.
