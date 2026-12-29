@@ -407,7 +407,39 @@ async function baaV33Screen(el){
  const wire=(id,fn)=>{const e=el.querySelector('#'+id);if(e)e.onclick=async()=>{e.disabled=true;try{await fn();await baaV33Screen(el);}catch(err){alert(err.message);e.disabled=false;}};};
  wire('v33-adjust',()=>post('/v33/inventory',{part:el.querySelector('#v33-adjust-part').value,qty:Number(el.querySelector('#v33-adjust-qty').value),reason:el.querySelector('#v33-adjust-reason').value}));
  wire('v33-recheck',()=>post('/v33/recheck',{}));
- for(const b of el.querySelectorAll('.v33-edit,.v33-delete'))b.onclick=async()=>{const part=b.dataset.part,source=b.dataset.source,old=inventoryRows.find(x=>x.part===part&&x.source===source)?.qty,deleting=b.classList.contains('v33-delete');if(!old)return alert('Inventory row not found');if(deleting&&!confirm('Remove '+old+' cores of '+part+' from '+source+'?'))return;const newPart=deleting?part:prompt('Part number',part);if(newPart===null)return;const newSource=deleting?source:prompt('Supplier / Reason',source);if(newSource===null)return;const raw=deleting?'0':prompt('New quantity for '+newPart+' ('+newSource+')',old);if(raw===null)return;const quantity=Number(raw);if(!Number.isSafeInteger(quantity)||quantity<0||!newSource.trim()){alert('Enter a valid source and nonnegative whole quantity');return;}try{await post('/v33/inventory/edit',{part,source,newPart,newSource,quantity});await baaV33Screen(el);}catch(e){alert(e.message);}};
+ for(const b of el.querySelectorAll('.v33-edit,.v33-delete'))b.onclick=async()=>{
+  const part=b.dataset.part,source=b.dataset.source;
+  const old=inventoryRows.find(x=>x.part===part&&x.source===source)?.qty;
+  if(!old)return alert('Inventory row not found');
+  if(b.classList.contains('v33-delete')){
+   if(!confirm('Remove '+old+' cores of '+part+' from '+source+'?'))return;
+   b.disabled=true;
+   try{await post('/v33/inventory/edit',{part,source,newPart:part,newSource:source,quantity:0});await baaV33Screen(el);}
+   catch(e){alert(e.message);b.disabled=false;}
+   return;
+  }
+  // Edit in the inventory table rather than chained browser prompts.
+  // All three fields are visible together so Supplier / Reason cannot be missed.
+  const tr=b.closest('tr');
+  if(!tr)return;
+  const existing=el.querySelector('.v33-inventory-edit-row');
+  if(existing){existing.querySelector('.v33-cancel-edit')?.click();}
+  const original=tr.innerHTML;
+  tr.classList.add('v33-inventory-edit-row');
+  tr.innerHTML=`<td><label>Part Number<input class="v33-edit-part" value="${escV(part)}" style="width:100%;min-width:110px"></label></td><td><label>Supplier / Reason<input class="v33-edit-source" value="${escV(source)}" style="width:100%;min-width:150px" required></label></td><td><label>Quantity<input class="v33-edit-qty" type="number" min="0" max="100000" step="1" value="${old}" style="width:95px" required></label></td><td><button type="button" class="v33-save-edit">Save Changes</button> <button type="button" class="v33-cancel-edit">Cancel</button></td>`;
+  const cancel=()=>{tr.innerHTML=original;tr.classList.remove('v33-inventory-edit-row');baaV33Screen(el);};
+  tr.querySelector('.v33-cancel-edit').onclick=cancel;
+  tr.querySelector('.v33-save-edit').onclick=async()=>{
+   const newPart=tr.querySelector('.v33-edit-part').value.trim();
+   const newSource=tr.querySelector('.v33-edit-source').value.trim();
+   const raw=tr.querySelector('.v33-edit-qty').value.trim(),quantity=Number(raw);
+   if(!newPart||!newSource||raw===''||!Number.isSafeInteger(quantity)||quantity<0||quantity>100000){alert('Enter a part number, Supplier / Reason and a valid whole quantity (0–100000).');return;}
+   const save=tr.querySelector('.v33-save-edit');save.disabled=true;
+   try{await post('/v33/inventory/edit',{part,source,newPart,newSource,quantity});await baaV33Screen(el);}
+   catch(e){alert(e.message);save.disabled=false;}
+  };
+  tr.querySelector('.v33-edit-source').focus();
+ };
  for(const b of el.querySelectorAll('.v33-trash-report'))b.onclick=async()=>{const r=s.reports.find(x=>x.id===b.dataset.reportId);if(!r)return;if(!confirm('WARNING: Move '+r.name+' to the Recycling Bin for 14 days? Existing inventory and shipping boxes will not be deleted.'))return;const pin=prompt('Enter Born Again Air management PIN to recycle this supplier report');if(pin===null)return;b.disabled=true;try{await post('/v33/reports/'+encodeURIComponent(r.id)+'/recycle',{pin});await baaV33Screen(el);}catch(e){alert(e.message);b.disabled=false;}};
  for(const b of el.querySelectorAll('.v33-delete-recovery'))b.onclick=async()=>{if(!confirm('Delete this recovery report entry? This removes only the report record; it does NOT reverse the inventory transfer or change the shipping box.'))return;b.disabled=true;try{await post('/v33/recoveries/delete',{id:b.dataset.recoveryId});await baaV33Screen(el);}catch(e){alert(e.message);b.disabled=false;}};
  const partInput=el.querySelector('#v33-transfer-part'),matchInfo=el.querySelector('#v33-match-info');partInput.onchange=()=>{const match=s.matches.find(x=>x.part===partInput.value.trim().toUpperCase());matchInfo.textContent=match?match.qty+' available · '+money(match.price)+'/unit':'No current match';const sourceSelect=el.querySelector('#v33-transfer-source');sourceSelect.innerHTML='<option value="">Choose inventory source</option>'+inventoryRows.filter(x=>x.part===partInput.value).map(x=>`<option value="${escV(x.source)}">${escV(x.source)} · ${x.qty} available</option>`).join('');};
