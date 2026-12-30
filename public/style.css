@@ -262,3 +262,7 @@ body{padding-bottom:54px}
 .v33-match-attention{border:3px solid #b45309;background:#fff4d6;color:#552d00;padding:20px 24px;border-radius:10px;margin:16px 0 22px;box-shadow:0 3px 10px rgba(0,0,0,.10)}
 .v33-match-attention-heading{font-size:clamp(1.25rem,2.5vw,1.8rem);font-weight:900;letter-spacing:.015em;line-height:1.25}
 .v33-match-attention p{font-size:1.05rem;margin:10px 0}
+
+/* BAA Core ID purchase-sheet visual cues */
+.baa-discard-on-buy{background:#79513a!important;color:#fff!important;border-color:#5c3b2a!important;font-weight:700!important}
+.baa-on-buy-sheet{display:inline-block;background:#b8f45a;color:#193000!important;font-weight:900!important;padding:7px 11px;border-radius:5px;letter-spacing:.04em}
