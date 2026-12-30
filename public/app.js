@@ -501,6 +501,20 @@ const baaBobVoice=(()=>{
  const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input){status('Cannot find '+field+' input on this page');return false;}input.value=String(value).replace(/[^a-zA-Z0-9]/g,'').toUpperCase();lastField=field;highlightField(field);input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
  const execute=(raw)=>{
   const command=raw.trim().replace(/[.!?]+$/,'').replace(/^(?:(?:please|enter|put|set|type)\s+)+/i,'').replace(/^(?:hey\s+)?bob[\s,.:]+/i,'').trim();let match;
+  // Confirmation dialog has priority over all lookup actions. Use its real buttons
+  // so the existing asynchronous discard safeguards and inventory logic run unchanged.
+  const confirmation=document.querySelector('.baa-buy-confirm-backdrop .baa-buy-confirm[role="alertdialog"]');
+  if(confirmation){
+   if(/^(?:yes(?:\s+please)?[\s,.:;-]*discard|confirm discard|discard(?:\s+it)?|yes)$/i.test(command)){
+    const yes=confirmation.querySelector('.baa-buy-confirm-yes');
+    if(yes){yes.click();status('Discard confirmed. Bob is still listening.');}return;
+   }
+   if(/^(?:no[\s,.:;-]*(?:add(?:\s+to(?:\s+the)?\s+box)?|keep)|no|cancel(?:\s+discard)?|add\s+to(?:\s+the)?\s+box)$/i.test(command)){
+    const no=confirmation.querySelector('.baa-buy-confirm-back');
+    if(no){no.click();status('Discard cancelled. Lookup remains available for Add to Box.');}return;
+   }
+   status('Discard confirmation open. Say Yes discard or No add to box.');return;
+  }
   // Return from Build Box to the existing six-field Core ID screen without
   // stopping the active speech-recognition session. Prefer the same button
   // a user would click manually so all normal UI setup remains intact.
@@ -611,7 +625,7 @@ const baaBobVoice=(()=>{
    return;
   }
   // Bare values are accepted only after a named field has been selected.
-  if(lastField && /^[A-Z0-9][A-Z0-9\s-]*$/i.test(command) && /\d/.test(command)){
+  if(lastField && /^[A-Z0-9][A-Z0-9\s,.;:!?#\-]*$/i.test(command) && /\d/.test(command)){
    fill(lastField,command.replace(/[,;]+$/,''));return;
   }
   status('Not recognized: '+command);
