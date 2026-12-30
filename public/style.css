@@ -294,3 +294,7 @@ body{padding-bottom:54px}
 /* Hey Bob voice input target: visual only, does not change manual input behavior. */
 #baa-id-form label.baa-bob-active-field{outline:3px solid #1b82d1;outline-offset:3px;border-radius:7px;background:rgba(27,130,209,.09);transition:background .15s,outline-color .15s}
 #baa-id-form label.baa-bob-active-field input{border-color:#1b82d1!important;box-shadow:0 0 0 2px rgba(27,130,209,.18)}
+/* Keep Hey Bob reachable when Core ID hands off to Build Box. */
+.baa-bob-persistent{position:fixed;right:18px;bottom:18px;z-index:10050;max-width:min(410px,calc(100vw - 36px));display:flex;flex-direction:column;gap:6px;padding:10px 14px;background:#102d48;color:#fff;border:2px solid #62b8ff;border-radius:12px;box-shadow:0 5px 24px #0005;font:600 13px/1.4 Arial,sans-serif}
+.baa-bob-persistent button{background:#e7f3ff;color:#12334f;border:0;border-radius:6px;padding:7px 10px;cursor:pointer;font-weight:700}
+#baa-bob-persistent-status{overflow-wrap:anywhere}
