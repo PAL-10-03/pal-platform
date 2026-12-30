@@ -526,6 +526,12 @@ const baaBobVoice=(()=>{
    const messages={'not-allowed':'Edge refused speech recognition (not-allowed). Check the microphone permission for this exact PAL page and whether Edge speech recognition is available.','service-not-allowed':'Edge blocked its speech-recognition service (service-not-allowed). The microphone itself may still work.','audio-capture':'No usable microphone found. Check Windows microphone input and browser permissions.','network':'Speech recognition network error. Check internet connection.','language-not-supported':'English speech recognition is unavailable in this browser.'};
    if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(event.error)){
      const msg=messages[event.error];stop();lastError=msg;status(msg);
+     if(event.error==='not-allowed' && navigator.permissions?.query){
+       navigator.permissions.query({name:'microphone'}).then(p=>{
+         const detail=' [PAL origin: '+location.origin+'; microphone permission: '+p.state+'; secure page: '+String(window.isSecureContext)+']';
+         lastError=msg+detail;status(lastError);
+       }).catch(()=>{});
+     }
    }else if(event.error==='network'){
      stop();lastError=messages.network;status(lastError);
    }else if(event.error==='no-speech'){
