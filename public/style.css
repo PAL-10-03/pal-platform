@@ -266,3 +266,17 @@ body{padding-bottom:54px}
 /* BAA Core ID purchase-sheet visual cues */
 .baa-discard-on-buy{background:#79513a!important;color:#fff!important;border-color:#5c3b2a!important;font-weight:700!important}
 .baa-on-buy-sheet{display:inline-block;background:#b8f45a;color:#193000!important;font-weight:900!important;padding:7px 11px;border-radius:5px;letter-spacing:.04em}
+
+/* V35: protect valuable buy-sheet matches from accidental discard. */
+.baa-discard-on-buy{background:#fff!important;color:#37618a!important;border:1px solid #a9c4db!important;font-weight:400!important;font-size:.82rem!important;box-shadow:none!important;opacity:.78;}
+.baa-discard-on-buy:hover,.baa-discard-on-buy:focus-visible{opacity:1;outline:2px solid #37618a;outline-offset:2px;}
+.baa-match span:has(.baa-buy-inline){display:flex;align-items:center;gap:12px;flex-wrap:1 1 auto;}
+.baa-buy-inline{flex:1 1 auto;min-width:130px;text-align:center;padding:10px 14px;white-space:nowrap;}
+.baa-buy-confirm-backdrop{position:fixed;inset:0;background:rgba(12,26,44,.62);display:flex;align-items:center;justify-content:center;z-index:99999;padding:20px;}
+.baa-buy-confirm{width:min(100%,470px);background:white;border:3px solid #8fbc33;border-radius:12px;padding:26px;box-shadow:0 14px 45px rgba(0,0,0,.35);color:#1b2b39;}
+.baa-buy-confirm h3{background:#b8f45a;color:#193000;padding:10px;border-radius:5px;font-weight:900;text-align:center;}
+.baa-buy-confirm p{font-size:1.15rem;font-weight:650;line-height:1.5;}
+.baa-buy-confirm-actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;margin-top:20px;}
+.baa-buy-confirm-actions button{padding:12px 16px;border-radius:7px;cursor:pointer;}
+.baa-buy-confirm-back{background:#145ea2!important;color:#fff!important;border:1px solid #145ea2!important;font-weight:700;}
+.baa-buy-confirm-yes{background:white!important;color:#37618a!important;border:1px solid #a9c4db!important;font-weight:400;}
