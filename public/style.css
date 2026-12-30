@@ -300,9 +300,9 @@ body{padding-bottom:54px}
 #baa-bob-persistent-status{overflow-wrap:anywhere}
 
 /* V37: Hey Greg inventory-only controls */
-.v37-greg-toggle{vertical-align:middle;margin-left:12px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;width:160px;height:160px;overflow:hidden;flex-shrink:0}
-.v37-greg-toggle img{display:block;width:100%;height:100%;object-fit:contain}
-.v37-greg-toggle.v37-greg-on{box-shadow:0 0 0 4px rgba(20,119,204,.25)}
+#v37-greg-toggle.v37-greg-toggle{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin:0 0 0 12px;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer;width:180px;height:180px;min-width:180px;min-height:180px;overflow:visible;flex-shrink:0;line-height:0}
+#v37-greg-toggle.v37-greg-toggle img{display:block;width:180px;height:180px;max-width:none;object-fit:contain;border:0;background:transparent}
+#v37-greg-toggle.v37-greg-on img{filter:drop-shadow(0 0 9px rgba(20,119,204,.65))}
 .v37-greg-field{outline:3px solid #1875db!important;outline-offset:2px;background:#e9f4ff!important}
 .v37-greg-confirm{position:fixed;z-index:99999;top:30%;left:50%;transform:translateX(-50%);background:white;color:#15243c;border:2px solid #1477cc;box-shadow:0 14px 55px #0005;border-radius:14px;padding:24px;min-width:290px;text-align:center}
 .v37-greg-confirm button{padding:9px 26px;background:#136fc1;color:white;border:0;border-radius:7px;cursor:pointer}
