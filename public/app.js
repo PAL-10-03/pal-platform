@@ -507,7 +507,7 @@ const baaBobVoice=(()=>{
   const wake=words.match(/\bhey\s+bob\b[\s,.:!]*(.*)$/i);
   if(wake){armed=true;paint();if(wake[1]){execute(wake[1]);armed=false;}return;}
   if(armed){execute(words);armed=false;}
-  else status('Waiting for “Hey Bob”');
+  else status('Edge heard: '+words+' (say Hey Bob first)');
  };
  const toggle=async(forceOn=false)=>{
   if(enabled&&!forceOn){stop();return;}
@@ -519,9 +519,9 @@ const baaBobVoice=(()=>{
   // permission request. Edge may deny that preflight even when speech recognition
   // has a usable permission path. Let SpeechRecognition report its own errors.
   enabled=true;armed=false;recognition=new Recognition();recognition.lang='en-US';// Keep listening after the wake phrase; the server now allows microphone access.
-  recognition.continuous=true;recognition.interimResults=false;
+  recognition.continuous=true;recognition.interimResults=true;
   recognition.onstart=()=>{starting=false;sessionStartedAt=Date.now();quickEnds=0;status(armed?'Listening for command':'Waiting for “Hey Bob”');};
-  recognition.onresult=(event)=>{for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)heard(event.results[i][0].transcript);}};
+  recognition.onresult=(event)=>{for(let i=event.resultIndex;i<event.results.length;i++){const result=event.results[i];const transcript=result?.[0]?.transcript||'';if(!transcript.trim())continue;if(result.isFinal){status('Edge heard: '+transcript);heard(transcript);}else{status('Hearing: '+transcript);}}};
   recognition.onerror=(event)=>{starting=false;
    const messages={'not-allowed':'Edge refused speech recognition (not-allowed). Check the microphone permission for this exact PAL page and whether Edge speech recognition is available.','service-not-allowed':'Edge blocked its speech-recognition service (service-not-allowed). The microphone itself may still work.','audio-capture':'No usable microphone found. Check Windows microphone input and browser permissions.','network':'Speech recognition network error. Check internet connection.','language-not-supported':'English speech recognition is unavailable in this browser.'};
    if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(event.error)){
@@ -535,7 +535,7 @@ const baaBobVoice=(()=>{
    }else if(event.error==='network'){
      stop();lastError=messages.network;status(lastError);
    }else if(event.error==='no-speech'){
-     status('Waiting for “Hey Bob”');
+     status('Edge heard no speech. Check microphone input and speak closer.');
    }else status('Voice reconnecting ('+(event.error||'unknown')+')…');
   };
   recognition.onend=()=>{starting=false;if(!enabled)return;
