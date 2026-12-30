@@ -507,9 +507,11 @@ const baaBobVoice=(()=>{
   }
   // Actions without a number use the last selected result; never silently choose a result.
   if(/^(?:discard(?: this| the)? lookup|discard|clear lookup|new lookup)$/i.test(command)){
+   const discardButton=document.querySelector('#baa-active #baa-discard');
+   if(discardButton){discardButton.click();status('Requested discard of the active Build Box lookup.');return;}
    document.getElementById('baa-id-form')?.reset();
    selectedOption=null;lastField=null;
-   status('Lookup discarded. Ready for a new identification.');return;
+   status('Identification fields cleared.');return;
   }
   if(/^(?:view(?: the)? compressor|open compressor|view selected|open selected)$/i.test(command)){
    const result=getSelectedResult();if(!result){status('Select option 1, 2, or 3 first.');return;}
@@ -517,11 +519,30 @@ const baaBobVoice=(()=>{
    const popup=window.open(link.href,'PALCompressorCatalog');
    status(popup?'Opening compressor option '+selectedOption:'Popup blocked. Click View Compressor to allow it.');return;
   }
+  // When the Core ID action opens the Build Box lookup, the SECOND Add to Box
+  // must click the live lookup match button, not the now-closed identifier result.
   if(/^(?:add(?: this| selected| the)?(?: compressor| core)? to (?:the )?box|add to box|put in (?:the )?box)$/i.test(command)){
+   const lookup=document.querySelector('#baa-active #baa-matches');
+   const lookupButtons=[...(lookup?.querySelectorAll('.baa-match [data-add]')||[])].filter(b=>!b.disabled);
+   if(lookupButtons.length===1){
+    const button=lookupButtons[0];button.click();status('Submitting lookup match to box…');return;
+   }
+   if(lookupButtons.length>1){status('Multiple Build Box matches. Select the correct row manually before adding.');return;}
+   if(lookup?.querySelector('.baa-match [data-add]:disabled')){status('This lookup is not eligible for Add to Box. Check the price-list warning.');return;}
+
    const result=getSelectedResult();if(!result){status('Select option 1, 2, or 3 first.');return;}
    const button=result.querySelector('[data-id-use]');
    if(!button){status('Add to Box is available only when building a core-shipping box.');return;}
    button.click();status('Adding selected option '+selectedOption+' to box…');return;
+  }
+  // Print uses the existing Core ID label action, never a separate label generator.
+  // Browsers may block popup windows launched from speech-recognition callbacks.
+  if(/^(?:print(?: the| a)? label|print selected label|label print)$/i.test(command)){
+   const result=getSelectedResult();
+   if(!result){status('Select option 1, 2, or 3 before printing a label.');return;}
+   const button=result.querySelector('[data-id-print]');
+   if(!button){status('No print-label action for selected option.');return;}
+   button.click();status('Requested print label for option '+selectedOption+'. If no label opened, Edge may be blocking voice-triggered popups.');return;
   }
   if((match=command.match(/^(?:select|choose|pick)(?:\s+(?:option|result|number))?\s+(one|two|three|1|2|3)$/i))){
    const number={one:1,two:2,three:3}[match[1].toLowerCase()]||Number(match[1]);
