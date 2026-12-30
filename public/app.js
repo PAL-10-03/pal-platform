@@ -469,14 +469,14 @@ function baaConfirmBuySheetDiscard(){return new Promise(resolve=>{
 // V36: optional, deterministic speech-command layer. No changes to matching logic.
 const baaBobVoice=(()=>{
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- let recognition=null,enabled=false,armed=false,retry=null,starting=false,lastError='',sessionStartedAt=0,quickEnds=0;
+ let recognition=null,enabled=false,armed=false,retry=null,armTimer=null,starting=false,lastError='',sessionStartedAt=0,quickEnds=0;
  const status=(message)=>{const el=document.getElementById('baa-bob-status');if(el)el.textContent=message;};
  const paint=()=>{const button=document.getElementById('baa-bob-toggle');if(button){button.classList.toggle('baa-bob-on',enabled);button.setAttribute('aria-pressed',String(enabled));}status(lastError||(!Recognition?'Voice unavailable in this browser':!enabled?'Voice off':armed?'Listening for command':'Waiting for “Hey Bob”'));};
- const stop=()=>{enabled=false;armed=false;clearTimeout(retry);retry=null;if(recognition){const old=recognition;recognition=null;old.onend=null;old.onerror=null;old.onresult=null;try{old.abort();}catch(_){}}paint();};
+ const stop=()=>{enabled=false;armed=false;clearTimeout(armTimer);armTimer=null;clearTimeout(retry);retry=null;if(recognition){const old=recognition;recognition=null;old.onend=null;old.onerror=null;old.onresult=null;try{old.abort();}catch(_){}}paint();};
  const attempt=()=>{if(!enabled||!recognition||!document.getElementById('baa-id-form')||starting)return;try{starting=true;recognition.start();}catch(error){starting=false;lastError='Unable to start voice recognition: '+(error?.message||error);status(lastError);}};
- const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input)return false;input.value=value.trim().toUpperCase();input.dispatchEvent(new Event('input',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
+ const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input){status('Cannot find '+field+' input on this page');return false;}input.value=value.trim().toUpperCase();input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
  const execute=(raw)=>{
-  const command=raw.trim().replace(/[.!?]+$/,'');let match;
+  const command=raw.trim().replace(/[.!?]+$/,'').replace(/^(?:please\s+|enter\s+|put\s+|set\s+|type\s+)+/i,'');let match;
   if(/^(?:identify core|identify|find match)$/i.test(command)){document.querySelector('#baa-id-form button[type="submit"]')?.click();status('Identifying core…');return;}
   if(/^clear(?: all)?$/i.test(command)){document.querySelector('#baa-id-form button[type="reset"]')?.click();status('Fields cleared');return;}
   if((match=command.match(/^(?:view(?: compressor)?|open)(?: option)?\s+(one|two|three|1|2|3)$/i))){
@@ -497,17 +497,22 @@ const baaBobVoice=(()=>{
    // Reuse the existing handlers, including validation and supplier safeguards.
    button.click();status('Selected option '+number);return;
   }
-  if((match=command.match(/^(part number|model|rear head|cylinder|front head|ask bob)\s+(.+)$/i))){
-   const key={'part number':'partNumber','model':'model','rear head':'rearHead','cylinder':'cylinder','front head':'frontHead','ask bob':'askBob'}[match[1].toLowerCase()];fill(key,match[2]);return;
+  if((match=command.match(/^(part\s*(?:number|no\.?|#)|model|rear\s*head|cylinder|front\s*head|ask\s*bob)\s*(?:is|equals|number|colon|:)?\s+(.+)$/i))){
+   const spoken=match[1].toLowerCase().replace(/\s+/g,'');
+   const key=spoken.startsWith('part')?'partNumber':spoken==='model'?'model':spoken==='rearhead'?'rearHead':spoken==='cylinder'?'cylinder':spoken==='fronthead'?'frontHead':'askBob';
+   fill(key,match[2]);return;
   }
   status('Not recognized: '+command);
  };
+ // Keep the wake word active for 12 seconds after each recognized command.
+ // A single "Hey Bob" can be followed by several separate spoken commands.
+ const arm=()=>{armed=true;clearTimeout(armTimer);armTimer=null;};
  const heard=(transcript)=>{
   const words=transcript.trim();if(!words)return;
   const wake=words.match(/\bhey\s+bob\b[\s,.:!]*(.*)$/i);
-  if(wake){armed=true;paint();if(wake[1]){execute(wake[1]);armed=false;}return;}
-  if(armed){execute(words);armed=false;}
-  else status('Edge heard: '+words+' (say Hey Bob first)');
+  if(wake){arm();if(wake[1]){execute(wake[1]);arm();}else status('Hey Bob ready. Say a command.');return;}
+  if(armed){execute(words);arm();}
+  else status('Heard: '+words+'. Say Hey Bob once to activate commands.');
  };
  const toggle=async(forceOn=false)=>{
   if(enabled&&!forceOn){stop();return;}
