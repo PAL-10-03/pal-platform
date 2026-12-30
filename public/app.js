@@ -469,11 +469,11 @@ function baaConfirmBuySheetDiscard(){return new Promise(resolve=>{
 // V36: optional, deterministic speech-command layer. No changes to matching logic.
 const baaBobVoice=(()=>{
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- let recognition=null,enabled=false,armed=false,retry=null,starting=false,lastError='';
+ let recognition=null,enabled=false,armed=false,retry=null,starting=false,lastError='',sessionStartedAt=0,quickEnds=0;
  const status=(message)=>{const el=document.getElementById('baa-bob-status');if(el)el.textContent=message;};
  const paint=()=>{const button=document.getElementById('baa-bob-toggle');if(button){button.classList.toggle('baa-bob-on',enabled);button.setAttribute('aria-pressed',String(enabled));}status(lastError||(!Recognition?'Voice unavailable in this browser':!enabled?'Voice off':armed?'Listening for command':'Waiting for “Hey Bob”'));};
  const stop=()=>{enabled=false;armed=false;clearTimeout(retry);retry=null;if(recognition){const old=recognition;recognition=null;old.onend=null;old.onerror=null;old.onresult=null;try{old.abort();}catch(_){}}paint();};
- const attempt=()=>{if(!enabled||!recognition||!document.getElementById('baa-id-form'))return;try{recognition.start();starting=true;}catch(_){starting=false;}};
+ const attempt=()=>{if(!enabled||!recognition||!document.getElementById('baa-id-form')||starting)return;try{starting=true;recognition.start();}catch(error){starting=false;lastError='Unable to start voice recognition: '+(error?.message||error);status(lastError);}};
  const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input)return false;input.value=value.trim().toUpperCase();input.dispatchEvent(new Event('input',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
  const execute=(raw)=>{
   const command=raw.trim().replace(/[.!?]+$/,'');let match;
@@ -518,9 +518,9 @@ const baaBobVoice=(()=>{
   // Do not gate speech recognition behind a second, independent getUserMedia
   // permission request. Edge may deny that preflight even when speech recognition
   // has a usable permission path. Let SpeechRecognition report its own errors.
-  enabled=true;armed=false;recognition=new Recognition();recognition.lang='en-US';// Edge's working Web Speech demo uses single-utterance recognition.
-  // Some Edge installations reject continuous sessions with not-allowed.
-  recognition.continuous=false;recognition.interimResults=false;
+  enabled=true;armed=false;recognition=new Recognition();recognition.lang='en-US';// Keep listening after the wake phrase; the server now allows microphone access.
+  recognition.continuous=true;recognition.interimResults=false;
+  recognition.onstart=()=>{starting=false;sessionStartedAt=Date.now();quickEnds=0;status(armed?'Listening for command':'Waiting for “Hey Bob”');};
   recognition.onresult=(event)=>{for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)heard(event.results[i][0].transcript);}};
   recognition.onerror=(event)=>{starting=false;
    const messages={'not-allowed':'Edge refused speech recognition (not-allowed). Check the microphone permission for this exact PAL page and whether Edge speech recognition is available.','service-not-allowed':'Edge blocked its speech-recognition service (service-not-allowed). The microphone itself may still work.','audio-capture':'No usable microphone found. Check Windows microphone input and browser permissions.','network':'Speech recognition network error. Check internet connection.','language-not-supported':'English speech recognition is unavailable in this browser.'};
@@ -538,7 +538,11 @@ const baaBobVoice=(()=>{
      status('Waiting for “Hey Bob”');
    }else status('Voice reconnecting ('+(event.error||'unknown')+')…');
   };
-  recognition.onend=()=>{starting=false;if(enabled){status('Voice reconnecting…');clearTimeout(retry);retry=setTimeout(attempt,650);}};
+  recognition.onend=()=>{starting=false;if(!enabled)return;
+   // A session ending immediately and repeatedly is not normal listening.
+   if(!sessionStartedAt||Date.now()-sessionStartedAt<1500)quickEnds++;else quickEnds=0;
+   if(quickEnds>=3){stop();lastError='Edge keeps ending speech recognition immediately. Click Ask Bob to retry; check Edge Console for speech errors.';status(lastError);return;}
+   status('Restarting listening…');clearTimeout(retry);retry=setTimeout(attempt,350);};
   attempt();paint();
  };
  return {toggle,stop,paint};
