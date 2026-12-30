@@ -469,22 +469,71 @@ function baaConfirmBuySheetDiscard(){return new Promise(resolve=>{
 // V36: optional, deterministic speech-command layer. No changes to matching logic.
 const baaBobVoice=(()=>{
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- let recognition=null,enabled=false,armed=false,retry=null,armTimer=null,starting=false,lastError='',sessionStartedAt=0,quickEnds=0,lastField=null;
+ let recognition=null,enabled=false,armed=false,retry=null,armTimer=null,starting=false,lastError='',sessionStartedAt=0,quickEnds=0,lastField=null,selectedOption=null;
  const status=(message)=>{const el=document.getElementById('baa-bob-status');if(el)el.textContent=message;};
  const paint=()=>{const button=document.getElementById('baa-bob-toggle');if(button){button.classList.toggle('baa-bob-on',enabled);button.setAttribute('aria-pressed',String(enabled));}status(lastError||(!Recognition?'Voice unavailable in this browser':!enabled?'Voice off':armed?'Listening for command':'Waiting for “Hey Bob”'));};
- const stop=()=>{enabled=false;armed=false;clearTimeout(armTimer);armTimer=null;clearTimeout(retry);retry=null;if(recognition){const old=recognition;recognition=null;old.onend=null;old.onerror=null;old.onresult=null;try{old.abort();}catch(_){}}paint();};
+ const stop=()=>{enabled=false;armed=false;document.querySelectorAll('.baa-bob-active-field').forEach(el=>el.classList.remove('baa-bob-active-field'));clearTimeout(armTimer);armTimer=null;clearTimeout(retry);retry=null;if(recognition){const old=recognition;recognition=null;old.onend=null;old.onerror=null;old.onresult=null;try{old.abort();}catch(_){}}paint();};
  const attempt=()=>{if(!enabled||!recognition||!document.getElementById('baa-id-form')||starting)return;try{starting=true;recognition.start();}catch(error){starting=false;lastError='Unable to start voice recognition: '+(error?.message||error);status(lastError);}};
- const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input){status('Cannot find '+field+' input on this page');return false;}input.value=value.trim().toUpperCase();lastField=field;input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
+ const fieldLabels={partNumber:'Part Number',model:'Model',rearHead:'Rear Head',cylinder:'Cylinder',frontHead:'Front Head',askBob:'Ask Bob'};
+ const highlightField=(field,preview=false)=>{
+  const form=document.getElementById('baa-id-form');if(!form)return;
+  form.querySelectorAll('.baa-bob-active-field').forEach(el=>el.classList.remove('baa-bob-active-field'));
+  const input=form.querySelector('[name="'+field+'"]');if(!input)return;
+  input.closest('label')?.classList.add('baa-bob-active-field');
+  if(preview)status('Next field: '+fieldLabels[field]+' · Listening…');
+ };
+ const detectField=(spoken)=>{
+  const found=[...spoken.matchAll(/\b(part\s*(?:number|no\.?|#)|model|rear\s*head|cylinder|front\s*head|ask\s*bob)\b/gi)];
+  if(!found.length)return null;
+  const label=found[found.length-1][1].toLowerCase().replace(/\s+/g,'');
+  return label.startsWith('part')?'partNumber':label==='model'?'model':label==='rearhead'?'rearHead':label==='cylinder'?'cylinder':label==='fronthead'?'frontHead':'askBob';
+ };
+ const getSelectedResult=()=>document.querySelector('#baa-id-results [data-bob-option="'+selectedOption+'"]');
+ const selectResult=(number)=>{
+  const result=document.querySelector('#baa-id-results [data-bob-option="'+number+'"]');
+  if(!result){status('Option '+number+' is not in the current results. Identify a core first.');return null;}
+  document.querySelectorAll('#baa-id-results [data-bob-option]').forEach(el=>el.classList.remove('baa-bob-voice-selected'));
+  result.classList.add('baa-bob-voice-selected');selectedOption=number;
+  result.scrollIntoView({block:'nearest',behavior:'smooth'});
+  return result;
+ };
+ const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input){status('Cannot find '+field+' input on this page');return false;}input.value=value.trim().toUpperCase();lastField=field;highlightField(field);input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
  const execute=(raw)=>{
   const command=raw.trim().replace(/[.!?]+$/,'').replace(/^(?:(?:please|enter|put|set|type)\s+)+/i,'').replace(/^(?:hey\s+)?bob[\s,.:]+/i,'').trim();let match;
   if(/^(?:identify core|identify|find match)$/i.test(command)){document.querySelector('#baa-id-form button[type="submit"]')?.click();status('Identifying core…');return;}
   if(/^(?:(?:hey\s+)?bob[\s,.:]*)?(?:clear|reset|erase)(?:\s+(?:all|fields|the fields|everything|form|the form|inputs))?$/i.test(command)){
    const form=document.getElementById('baa-id-form');if(!form){status('Core ID form unavailable');return;}
-   form.reset();lastField=null;status('Fields cleared');return;
+   form.reset();lastField=null;selectedOption=null;status('Fields cleared');return;
+  }
+  // Actions without a number use the last selected result; never silently choose a result.
+  if(/^(?:discard(?: this| the)? lookup|discard|clear lookup|new lookup)$/i.test(command)){
+   document.getElementById('baa-id-form')?.reset();
+   selectedOption=null;lastField=null;
+   status('Lookup discarded. Ready for a new identification.');return;
+  }
+  if(/^(?:view(?: the)? compressor|open compressor|view selected|open selected)$/i.test(command)){
+   const result=getSelectedResult();if(!result){status('Select option 1, 2, or 3 first.');return;}
+   const link=result.querySelector('a.baa-id-link');if(!link){status('Selected compressor has no catalog link.');return;}
+   const popup=window.open(link.href,'PALCompressorCatalog');
+   status(popup?'Opening compressor option '+selectedOption:'Popup blocked. Click View Compressor to allow it.');return;
+  }
+  if(/^(?:add(?: this| selected| the)?(?: compressor| core)? to (?:the )?box|add to box|put in (?:the )?box)$/i.test(command)){
+   const result=getSelectedResult();if(!result){status('Select option 1, 2, or 3 first.');return;}
+   const button=result.querySelector('[data-id-use]');
+   if(!button){status('Add to Box is available only when building a core-shipping box.');return;}
+   button.click();status('Adding selected option '+selectedOption+' to box…');return;
+  }
+  if((match=command.match(/^(?:select|choose|pick)(?:\s+(?:option|result|number))?\s+(one|two|three|1|2|3)$/i))){
+   const number={one:1,two:2,three:3}[match[1].toLowerCase()]||Number(match[1]);
+   if(selectResult(number))status('Selected option '+number+'. Say View Compressor, Add to Box, or Discard This Lookup.');
+   return;
+  }
+  if((match=command.match(/^(?:go to|focus|select field|next field)\s+(part number|model|rear head|cylinder|front head|ask bob)$/i))){
+   const field=detectField(match[1]);if(field){lastField=field;highlightField(field);status('Ready for '+fieldLabels[field]+'.');}return;
   }
   if((match=command.match(/^(?:view(?: compressor)?|open)(?: option)?\s+(one|two|three|1|2|3)$/i))){
    const number={one:1,two:2,three:3}[match[1].toLowerCase()]||Number(match[1]);
-   const link=document.querySelector('[data-bob-option="'+number+'"] a.baa-id-link');
+   const result=selectResult(number);if(!result)return;const link=result.querySelector('a.baa-id-link');
    if(!link){status('Option '+number+' has no catalog link');return;}
    // User gesture restrictions may block opening a new tab from voice callbacks.
    const popup=window.open(link.href,'PALCompressorCatalog');
@@ -495,6 +544,7 @@ const baaBobVoice=(()=>{
    const number={one:1,two:2,three:3}[match[1].toLowerCase()]||Number(match[1]);
    const result=document.querySelector('#baa-id-results [data-bob-option="'+number+'"]');
    if(!result){status('Option '+number+' is not in the current results. Identify a core first.');return;}
+   selectedOption=number;
    const isPrint=/^print/i.test(command);
    const action=isPrint?'data-id-print':'data-id-use';
    const button=result.querySelector('['+action+']');
@@ -512,6 +562,7 @@ const baaBobVoice=(()=>{
   const fieldPattern=/\b(part\s*(?:number|no\.?|#)|model|rear\s*head|cylinder|front\s*head|ask\s*bob)\b/gi;
   const found=[...command.matchAll(fieldPattern)];
   if(found.length){
+   const upcoming=detectField(command);if(upcoming){lastField=upcoming;highlightField(upcoming);}
    const entries=[];
    for(let i=0;i<found.length;i++){
     const label=found[i][1].toLowerCase().replace(/\s+/g,'');
@@ -555,7 +606,7 @@ const baaBobVoice=(()=>{
   enabled=true;armed=true;recognition=new Recognition();recognition.lang='en-US';// Keep listening after the wake phrase; the server now allows microphone access.
   recognition.continuous=true;recognition.interimResults=true;
   recognition.onstart=()=>{starting=false;sessionStartedAt=Date.now();quickEnds=0;status('Listening. Speak at your own pace.');};
-  recognition.onresult=(event)=>{for(let i=event.resultIndex;i<event.results.length;i++){const result=event.results[i];const transcript=result?.[0]?.transcript||'';if(!transcript.trim())continue;if(result.isFinal){status('Edge heard: '+transcript);heard(transcript);}else{status('Hearing: '+transcript);}}};
+  recognition.onresult=(event)=>{for(let i=event.resultIndex;i<event.results.length;i++){const result=event.results[i];const transcript=result?.[0]?.transcript||'';if(!transcript.trim())continue;if(result.isFinal){status('Edge heard: '+transcript);heard(transcript);}else{const field=detectField(transcript);if(field)highlightField(field);status('Hearing: '+transcript+(field?' · Field: '+fieldLabels[field]:''));}}};
   recognition.onerror=(event)=>{starting=false;
    const messages={'not-allowed':'Edge refused speech recognition (not-allowed). Check the microphone permission for this exact PAL page and whether Edge speech recognition is available.','service-not-allowed':'Edge blocked its speech-recognition service (service-not-allowed). The microphone itself may still work.','audio-capture':'No usable microphone found. Check Windows microphone input and browser permissions.','network':'Speech recognition network error. Check internet connection.','language-not-supported':'English speech recognition is unavailable in this browser.'};
    if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(event.error)){

@@ -290,3 +290,7 @@ body{padding-bottom:54px}
 .baa-bob-option{font-weight:800;color:#174f87;margin-right:8px}
 #baa-search{align-items:center}
 @media(max-width:600px){.baa-bob-status{max-width:100px}.baa-bob-trigger{width:84px;height:84px;min-width:84px}}
+
+/* Hey Bob voice input target: visual only, does not change manual input behavior. */
+#baa-id-form label.baa-bob-active-field{outline:3px solid #1b82d1;outline-offset:3px;border-radius:7px;background:rgba(27,130,209,.09);transition:background .15s,outline-color .15s}
+#baa-id-form label.baa-bob-active-field input{border-color:#1b82d1!important;box-shadow:0 0 0 2px rgba(27,130,209,.18)}
