@@ -476,9 +476,12 @@ const baaBobVoice=(()=>{
  const attempt=()=>{if(!enabled||!recognition||!document.getElementById('baa-id-form')||starting)return;try{starting=true;recognition.start();}catch(error){starting=false;lastError='Unable to start voice recognition: '+(error?.message||error);status(lastError);}};
  const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input){status('Cannot find '+field+' input on this page');return false;}input.value=value.trim().toUpperCase();lastField=field;input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
  const execute=(raw)=>{
-  const command=raw.trim().replace(/[.!?]+$/,'').replace(/^(?:please\s+|enter\s+|put\s+|set\s+|type\s+)+/i,'');let match;
+  const command=raw.trim().replace(/[.!?]+$/,'').replace(/^(?:(?:please|enter|put|set|type)\s+)+/i,'').replace(/^(?:hey\s+)?bob[\s,.:]+/i,'').trim();let match;
   if(/^(?:identify core|identify|find match)$/i.test(command)){document.querySelector('#baa-id-form button[type="submit"]')?.click();status('Identifying core…');return;}
-  if(/^clear(?: all)?$/i.test(command)){document.querySelector('#baa-id-form button[type="reset"]')?.click();status('Fields cleared');return;}
+  if(/^(?:(?:hey\s+)?bob[\s,.:]*)?(?:clear|reset|erase)(?:\s+(?:all|fields|the fields|everything|form|the form|inputs))?$/i.test(command)){
+   const form=document.getElementById('baa-id-form');if(!form){status('Core ID form unavailable');return;}
+   form.reset();lastField=null;status('Fields cleared');return;
+  }
   if((match=command.match(/^(?:view(?: compressor)?|open)(?: option)?\s+(one|two|three|1|2|3)$/i))){
    const number={one:1,two:2,three:3}[match[1].toLowerCase()]||Number(match[1]);
    const link=document.querySelector('[data-bob-option="'+number+'"] a.baa-id-link');
@@ -488,14 +491,21 @@ const baaBobVoice=(()=>{
    if(!popup){status('Popup blocked. Click View Compressor once to allow it.');return;}
    status('Opening option '+number);return;
   }
-  if((match=command.match(/^(?:add to box|select option|print label)(?:\s+(?:option\s+)?(one|two|three|1|2|3))?$/i))){
-   const action=command.toLowerCase().startsWith('print')?'data-id-print':'data-id-use';
-   const number=match[1]?({one:1,two:2,three:3}[match[1].toLowerCase()]||Number(match[1])):0;
-   if(!number){status('Say the option number for '+(action==='data-id-print'?'Print Label':'Add to Box'));return;}
-   const button=document.querySelector('[data-bob-option="'+number+'"] ['+action+']');
-   if(!button){status('Option '+number+' unavailable');return;}
-   // Reuse the existing handlers, including validation and supplier safeguards.
-   button.click();status('Selected option '+number);return;
+  if((match=command.match(/^(?:(?:select|choose|pick)(?:\s+(?:option|result|number))?|(?:add|put)(?:\s+(?:option|result))?\s+(?:to\s+)?box|add\s+to\s+box|print\s+(?:label\s+)?(?:for\s+)?(?:option\s+)?)(?:\s+|\s*#\s*)(one|two|three|1|2|3)$/i))){
+   const number={one:1,two:2,three:3}[match[1].toLowerCase()]||Number(match[1]);
+   const result=document.querySelector('#baa-id-results [data-bob-option="'+number+'"]');
+   if(!result){status('Option '+number+' is not in the current results. Identify a core first.');return;}
+   const isPrint=/^print/i.test(command);
+   const action=isPrint?'data-id-print':'data-id-use';
+   const button=result.querySelector('['+action+']');
+   if(button){button.click();status((isPrint?'Printing label for ':'Selected ')+ 'option '+number);return;}
+   if(!isPrint){
+     // Outside Build Box, selecting a result highlights it without changing data.
+     document.querySelectorAll('#baa-id-results [data-bob-option]').forEach(el=>el.classList.remove('baa-bob-voice-selected'));
+     result.classList.add('baa-bob-voice-selected');result.scrollIntoView({block:'nearest',behavior:'smooth'});
+     status('Selected option '+number+'. Use View option '+number+' or Print label option '+number+'.');return;
+   }
+   status('Option '+number+' does not have that action');return;
   }
   // Route only explicit field labels. Never send an unrecognized phrase to Model.
   // The existing six-field Core ID form and its matching/submission handlers are untouched.
@@ -522,15 +532,16 @@ const baaBobVoice=(()=>{
   }
   status('Not recognized: '+command);
  };
- // Keep the wake word active for 12 seconds after each recognized command.
- // A single "Hey Bob" can be followed by several separate spoken commands.
+ // Voice remains active until manually turned off or told to sleep.
+ // The browser decides when an utterance is final; no command countdown is imposed.
  const arm=()=>{armed=true;clearTimeout(armTimer);armTimer=null;};
  const heard=(transcript)=>{
   const words=transcript.trim();if(!words)return;
+  if(/^(?:(?:hey\s+)?bob[\s,.:]*)?(?:go\s+to\s+sleep|stop\s+listening|voice\s+off)$/i.test(words)){stop();status('Voice off');return;}
   const wake=words.match(/\bhey\s+bob\b[\s,.:!]*(.*)$/i);
   if(wake){arm();if(wake[1]){execute(wake[1]);arm();}else status('Hey Bob ready. Say a command.');return;}
   if(armed){execute(words);arm();}
-  else status('Heard: '+words+'. Say Hey Bob once to activate commands.');
+  else status('Heard: '+words+'. Click Ask Bob to enable voice.');
  };
  const toggle=async(forceOn=false)=>{
   if(enabled&&!forceOn){stop();return;}
@@ -541,9 +552,9 @@ const baaBobVoice=(()=>{
   // Do not gate speech recognition behind a second, independent getUserMedia
   // permission request. Edge may deny that preflight even when speech recognition
   // has a usable permission path. Let SpeechRecognition report its own errors.
-  enabled=true;armed=false;recognition=new Recognition();recognition.lang='en-US';// Keep listening after the wake phrase; the server now allows microphone access.
+  enabled=true;armed=true;recognition=new Recognition();recognition.lang='en-US';// Keep listening after the wake phrase; the server now allows microphone access.
   recognition.continuous=true;recognition.interimResults=true;
-  recognition.onstart=()=>{starting=false;sessionStartedAt=Date.now();quickEnds=0;status(armed?'Listening for command':'Waiting for “Hey Bob”');};
+  recognition.onstart=()=>{starting=false;sessionStartedAt=Date.now();quickEnds=0;status('Listening. Speak at your own pace.');};
   recognition.onresult=(event)=>{for(let i=event.resultIndex;i<event.results.length;i++){const result=event.results[i];const transcript=result?.[0]?.transcript||'';if(!transcript.trim())continue;if(result.isFinal){status('Edge heard: '+transcript);heard(transcript);}else{status('Hearing: '+transcript);}}};
   recognition.onerror=(event)=>{starting=false;
    const messages={'not-allowed':'Edge refused speech recognition (not-allowed). Check the microphone permission for this exact PAL page and whether Edge speech recognition is available.','service-not-allowed':'Edge blocked its speech-recognition service (service-not-allowed). The microphone itself may still work.','audio-capture':'No usable microphone found. Check Windows microphone input and browser permissions.','network':'Speech recognition network error. Check internet connection.','language-not-supported':'English speech recognition is unavailable in this browser.'};
