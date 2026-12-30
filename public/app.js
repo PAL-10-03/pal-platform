@@ -392,6 +392,7 @@ async function baaV33AfterBoxAdd(part,qty,box){try{await post('/v33/intake',{par
 async function baaV33Screen(el){
  const money=n=>n==null?'VERIFY':'$'+Number(n).toFixed(2);
  try{const s=await api('/v33'),active=s.reports.find(x=>x.id===s.activeId),escV=x=>esc(String(x??''));
+ const inventoryWasOpen=!!el.querySelector('.v33-report-dropdown')?.open;
  const inventoryRows=s.inventoryRows||[];
  const sourceTotals={};for(const r of inventoryRows)sourceTotals[r.source]=(sourceTotals[r.source]||0)+r.qty;
  const inventoryTotal=inventoryRows.reduce((n,r)=>n+r.qty,0);
@@ -402,10 +403,27 @@ async function baaV33Screen(el){
  const matchingUnits=(s.matches||[]).reduce((n,x)=>n+Number(x.qty||0),0);
  const matchingValue=(s.matches||[]).reduce((n,x)=>n+Number(x.potentialSales||0),0);
  el.innerHTML=`<h2>Not on Buy List Inventory & Profitability Projections</h2>${matchingUnits>0?`<div role="alert" class="v33-match-attention"><div class="v33-match-attention-heading">⚠ ATTENTION: INVENTORY MATCH FOUND</div><p><strong>${matchingUnits} ${matchingUnits===1?'core':'cores'}</strong> across <strong>${s.matches.length} part ${s.matches.length===1?'number':'numbers'}</strong> in Not on Buy List Inventory now match the 4 Seasons Current Price List.</p><p><strong>Potential selling value: ${money(matchingValue)}</strong></p><p>Open Not on Buy List Inventory to review and move matched cores into a shipping box.</p></div>`:''}
- <div class="baa-card"><details class="v33-report-dropdown"><summary><strong>Not on Buy List Inventory</strong></summary><div id="v33-inventory"><h4>Add Inventory</h4><input id="v33-adjust-part" placeholder="Part Number"><input id="v33-adjust-qty" type="number" min="1" value="1" style="width:90px"><input id="v33-adjust-reason" placeholder="Supplier / Reason" required><button id="v33-adjust">Add to Inventory</button><p><a class="baa-link" href="/api/baa/v33/export/inventory">Download Inventory Excel</a></p><div class="baa-tablewrap"><table class="baa-table"><thead><tr><th>Part Number</th><th>Supplier / Reason</th><th>Quantity</th><th>Actions</th></tr></thead><tbody>${inventoryRows.map(x=>`<tr><td>${escV(x.part)}</td><td>${escV(x.source)}</td><td>${x.qty}</td><td><button type="button" class="v33-edit" data-part="${escV(x.part)}" data-source="${escV(x.source)}">Edit</button> <button type="button" class="v33-delete" data-part="${escV(x.part)}" data-source="${escV(x.source)}">🗑</button></td></tr>`).join('')||'<tr><td colspan="4">No inventory yet</td></tr>'}</tbody></table></div><h4>Running Inventory Totals by Supplier / Reason</h4><div class="baa-tablewrap"><table class="baa-table"><thead><tr><th>Supplier / Reason</th><th>Total Pieces</th></tr></thead><tbody>${Object.entries(sourceTotals).sort((a,b)=>a[0].localeCompare(b[0])).map(([source,qty])=>`<tr><td>${escV(source)}</td><td>${qty}</td></tr>`).join('')}<tr><th>GRAND TOTAL</th><th>${inventoryTotal}</th></tr></tbody></table></div><button id="v33-recheck">Check Against Current Price List</button>${s.matches.length?`<h3>ATTENTION: Not on Buy List Matches Found</h3><div class="baa-tablewrap"><table class="baa-table"><thead><tr><th>Part</th><th>Qty</th><th>New Price</th><th>Potential Sales</th></tr></thead><tbody>${s.matches.map(x=>`<tr><td>${escV(x.part)}</td><td>${x.qty}</td><td>${money(x.price)}</td><td>${money(x.potentialSales)}</td></tr>`).join('')}</tbody></table></div>`:'<p>No current matches recorded.</p>'}<div class="baa-card" style="margin-top:12px"><details><summary><strong>Move Matched Inventory to a Shipping Box</strong></summary><p>Select the source of the cores being recovered so supplier balances stay accurate.</p><select id="v33-order"><option value="">Choose shipping order</option></select> <select id="v33-box"><option value="">Choose box</option></select> <select id="v33-transfer-part"><option value="">Choose available matched part</option>${s.matches.filter(x=>x.qty>0).map(x=>`<option value="${escV(x.part)}">${escV(x.part)} · ${x.qty} available · ${money(x.price)}/unit</option>`).join('')}</select> <select id="v33-transfer-source"><option value="">Choose inventory source</option></select> <span id="v33-match-info"></span> <input id="v33-transfer-qty" type="number" min="1" value="1" style="width:90px"> <button id="v33-transfer">Add to Box</button></details></div></div></details></div>
+ <div class="baa-card"><details class="v33-report-dropdown"><summary><strong>Not on Buy List Inventory</strong></summary><div id="v33-inventory"><h4>Add Inventory</h4><input id="v33-adjust-part" placeholder="Part Number"><input id="v33-adjust-qty" type="number" min="1" value="1" style="width:90px"><input id="v33-adjust-reason" placeholder="Supplier / Reason" required><button id="v33-adjust">Add to Inventory</button><button type="button" id="v37-greg-toggle" class="v37-greg-toggle" aria-pressed="false" title="Activate Hey Greg"><img src="/hey-greg.webp" alt="Hey Greg"></button><span id="v37-greg-status" role="status" class="baa-bob-status">Greg voice off</span><p><a class="baa-link" href="/api/baa/v33/export/inventory">Download Inventory Excel</a></p><div class="baa-tablewrap"><table class="baa-table"><thead><tr><th>Part Number</th><th>Supplier / Reason</th><th>Quantity</th><th>Actions</th></tr></thead><tbody>${inventoryRows.map(x=>`<tr><td>${escV(x.part)}</td><td>${escV(x.source)}</td><td>${x.qty}</td><td><button type="button" class="v33-edit" data-part="${escV(x.part)}" data-source="${escV(x.source)}">Edit</button> <button type="button" class="v33-delete" data-part="${escV(x.part)}" data-source="${escV(x.source)}">🗑</button></td></tr>`).join('')||'<tr><td colspan="4">No inventory yet</td></tr>'}</tbody></table></div><h4>Running Inventory Totals by Supplier / Reason</h4><div class="baa-tablewrap"><table class="baa-table"><thead><tr><th>Supplier / Reason</th><th>Total Pieces</th></tr></thead><tbody>${Object.entries(sourceTotals).sort((a,b)=>a[0].localeCompare(b[0])).map(([source,qty])=>`<tr><td>${escV(source)}</td><td>${qty}</td></tr>`).join('')}<tr><th>GRAND TOTAL</th><th>${inventoryTotal}</th></tr></tbody></table></div><button id="v33-recheck">Check Against Current Price List</button>${s.matches.length?`<h3>ATTENTION: Not on Buy List Matches Found</h3><div class="baa-tablewrap"><table class="baa-table"><thead><tr><th>Part</th><th>Qty</th><th>New Price</th><th>Potential Sales</th></tr></thead><tbody>${s.matches.map(x=>`<tr><td>${escV(x.part)}</td><td>${x.qty}</td><td>${money(x.price)}</td><td>${money(x.potentialSales)}</td></tr>`).join('')}</tbody></table></div>`:'<p>No current matches recorded.</p>'}<div class="baa-card" style="margin-top:12px"><details><summary><strong>Move Matched Inventory to a Shipping Box</strong></summary><p>Select the source of the cores being recovered so supplier balances stay accurate.</p><select id="v33-order"><option value="">Choose shipping order</option></select> <select id="v33-box"><option value="">Choose box</option></select> <select id="v33-transfer-part"><option value="">Choose available matched part</option>${s.matches.filter(x=>x.qty>0).map(x=>`<option value="${escV(x.part)}">${escV(x.part)} · ${x.qty} available · ${money(x.price)}/unit</option>`).join('')}</select> <select id="v33-transfer-source"><option value="">Choose inventory source</option></select> <span id="v33-match-info"></span> <input id="v33-transfer-qty" type="number" min="1" value="1" style="width:90px"> <button id="v33-transfer">Add to Box</button></details></div></div></details></div>
  <div class="baa-card"><details class="v33-report-dropdown"><summary><strong>Supplier Profitability Projections</strong></summary><div id="v33-projection-list"><p><strong>Profitability Projection:</strong> Not on Buy List cores are valued at $10 each. This projection does not include additional revenue that may result from these cores appearing on future Current Price Lists.</p>${s.reports.filter(r=>r.supplierId!=='found-in-shop'&&r.supplierId!=='no-supplier').slice().reverse().map(r=>`<section class="baa-card" style="margin:12px 0"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><details class="v33-report-dropdown v33-supplier-dropdown"><summary><strong>${escV(r.name)} · ${escV(r.status)}</strong></summary><div id="v33-report-${escV(r.id)}"><a class="baa-link" href="/api/baa/v33/export/projection/${encodeURIComponent(r.id)}">Download Projection Excel</a><a class="baa-link" href="/api/baa/v33/export/purchase-order/${encodeURIComponent(r.id)}">Download Purchase Order</a><button type="button" class="v33-trash-report" data-report-id="${escV(r.id)}" title="Recycle supplier projection for 14 days">🗑</button></div><h4>Sold to 4 Seasons · Projected Revenue</h4>${detailTable(lines(r,'good'),'4 Seasons / Unit')}<h4>Not on Buy List · $10 Projected Revenue</h4>${detailTable(lines(r,'not-on-buy-list'),'Value / Unit')}<h4>Supplier Purchase Costs · ${escV(r.supplierName)}</h4>${purchaseTable(r)}${r.projection.pricingVerificationRequired?'<p class="baa-warning">Supplier Pricing Verification Required. Verify or upload the applicable supplier price list.</p>':''}<h4>Scrap</h4><p>${r.scrapPieces===null?'Pending':r.scrapPieces+' pieces · '+r.projection.estimatedScrapLbs+' pounds estimated'} · Scrap purchase cost: <strong>${r.scrapPieces===null?'Pending':money(r.projection.scrapPurchaseCost)}</strong>${r.projection.scrapUnitPrice===null?'':' ('+money(r.projection.scrapUnitPrice)+'/piece)'}</p><p>Projected 4 Seasons revenue: <strong>${money(lines(r,'good').reduce((a,x)=>a+x.qty*x.price,0))}</strong></p><p>Projected Not on Buy List value: <strong>${money(lines(r,'not-on-buy-list').reduce((a,x)=>a+x.qty*x.price,0))}</strong></p><p>Total projected revenue: <strong>${money(r.projection.projectedSales)}</strong></p><p>Total supplier purchase cost: <strong>${money(r.projection.purchaseCosts)}</strong></p><h3>Projected Profit + Scrap: ${money(r.projection.projectedProfit)} + ${r.projection.estimatedScrapLbs===null?'Pending':r.projection.estimatedScrapLbs+' pounds'}</h3><p>Projected margin: ${r.projection.marginPercent===null?'VERIFY':r.projection.marginPercent+'%'}</p></div></details></section>`).join('')||'<p>No supplier reports yet.</p>'}</div></details></div><div class="baa-card"><details class="v33-report-dropdown"><summary><strong>Recovered Inventory Value Report</strong></summary><div id="v33-recoveries"><p><a class="baa-link" href="/api/baa/v33/export/recoveries">Download Recoveries Excel</a></p><div class="baa-stats" style="margin:14px 0"><span>Units Recovered <strong>${(s.recoveries||[]).reduce((n,x)=>n+Number(x.qty||0),0)}</strong></span><span>Total 4 Seasons Selling Value <strong>${money((s.recoveries||[]).reduce((n,x)=>n+Number(x.projectedSales||0),0))}</strong></span></div><p>Itemized recovery values and additional value above the $10 baseline are in the Excel download.</p><details><summary>Manage Entries</summary><div class="baa-tablewrap"><table class="baa-table"><thead><tr><th>Date</th><th>Part</th><th>Units</th><th>4 Seasons Value</th><th>Actions</th></tr></thead><tbody>${(s.recoveries||[]).slice().reverse().map(x=>`<tr><td>${escV(x.at.slice(0,10))}</td><td>${escV(x.part)}</td><td>${x.qty}</td><td>${money(x.projectedSales)}</td><td><button type="button" class="v33-delete-recovery" data-recovery-id="${escV(x.id)}">🗑 Delete</button></td></tr>`).join('')||'<tr><td colspan="5">No recoveries yet.</td></tr>'}</tbody></table></div></details></div></details></div>`;
- const wire=(id,fn)=>{const e=el.querySelector('#'+id);if(e)e.onclick=async()=>{e.disabled=true;try{await fn();await baaV33Screen(el);}catch(err){alert(err.message);e.disabled=false;}};};
- wire('v33-adjust',()=>post('/v33/inventory',{part:el.querySelector('#v33-adjust-part').value,qty:Number(el.querySelector('#v33-adjust-qty').value),reason:el.querySelector('#v33-adjust-reason').value}));
+ if(inventoryWasOpen)el.querySelector('.v33-report-dropdown')?.setAttribute('open','');
+ const wire=(id,fn)=>{const e=el.querySelector('#'+id);if(e)e.onclick=async()=>{e.disabled=true;try{await fn();const wasOpen=!!el.querySelector('.v33-report-dropdown')?.open;await baaV33Screen(el);if(wasOpen)el.querySelector('.v33-report-dropdown')?.setAttribute('open','');}catch(err){alert(err.message);e.disabled=false;}};};
+ // V37: use the same authorized inventory endpoint for manual and voice additions.
+ const addInventory=el.querySelector('#v33-adjust');
+ addInventory.onclick=async()=>{
+  if(addInventory.disabled)return;
+  const part=el.querySelector('#v33-adjust-part').value.trim().toUpperCase();
+  const qty=Number(el.querySelector('#v33-adjust-qty').value);
+  const reason=el.querySelector('#v33-adjust-reason').value.trim();
+  addInventory.disabled=true;
+  try{
+   await post('/v33/inventory',{part,qty,reason});
+   await baaV33Screen(el);
+   el.querySelector('.v33-report-dropdown')?.setAttribute('open','');
+   baaGregVoice.success(part);
+  }catch(err){alert(err.message);addInventory.disabled=false;}
+ };
+ el.querySelector('#v37-greg-toggle')?.addEventListener('click',()=>baaGregVoice.toggle());
+ baaGregVoice.paint();
  wire('v33-recheck',()=>post('/v33/recheck',{}));
  for(const b of el.querySelectorAll('.v33-edit,.v33-delete'))b.onclick=async()=>{
   const part=b.dataset.part,source=b.dataset.source;
@@ -501,20 +519,6 @@ const baaBobVoice=(()=>{
  const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input){status('Cannot find '+field+' input on this page');return false;}input.value=String(value).replace(/[^a-zA-Z0-9]/g,'').toUpperCase();lastField=field;highlightField(field);input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
  const execute=(raw)=>{
   const command=raw.trim().replace(/[.!?]+$/,'').replace(/^(?:(?:please|enter|put|set|type)\s+)+/i,'').replace(/^(?:hey\s+)?bob[\s,.:]+/i,'').trim();let match;
-  // Confirmation dialog has priority over all lookup actions. Use its real buttons
-  // so the existing asynchronous discard safeguards and inventory logic run unchanged.
-  const confirmation=document.querySelector('.baa-buy-confirm-backdrop .baa-buy-confirm[role="alertdialog"]');
-  if(confirmation){
-   if(/^(?:yes(?:\s+please)?[\s,.:;-]*discard|confirm discard|discard(?:\s+it)?|yes)$/i.test(command)){
-    const yes=confirmation.querySelector('.baa-buy-confirm-yes');
-    if(yes){yes.click();status('Discard confirmed. Bob is still listening.');}return;
-   }
-   if(/^(?:no[\s,.:;-]*(?:add(?:\s+to(?:\s+the)?\s+box)?|keep)|no|cancel(?:\s+discard)?|add\s+to(?:\s+the)?\s+box)$/i.test(command)){
-    const no=confirmation.querySelector('.baa-buy-confirm-back');
-    if(no){no.click();status('Discard cancelled. Lookup remains available for Add to Box.');}return;
-   }
-   status('Discard confirmation open. Say Yes discard or No add to box.');return;
-  }
   // Return from Build Box to the existing six-field Core ID screen without
   // stopping the active speech-recognition session. Prefer the same button
   // a user would click manually so all normal UI setup remains intact.
@@ -625,7 +629,7 @@ const baaBobVoice=(()=>{
    return;
   }
   // Bare values are accepted only after a named field has been selected.
-  if(lastField && /^[A-Z0-9][A-Z0-9\s,.;:!?#\-]*$/i.test(command) && /\d/.test(command)){
+  if(lastField && /^[A-Z0-9][A-Z0-9\s-]*$/i.test(command) && /\d/.test(command)){
    fill(lastField,command.replace(/[,;]+$/,''));return;
   }
   status('Not recognized: '+command);
@@ -650,6 +654,7 @@ const baaBobVoice=(()=>{
   // Do not gate speech recognition behind a second, independent getUserMedia
   // permission request. Edge may deny that preflight even when speech recognition
   // has a usable permission path. Let SpeechRecognition report its own errors.
+  baaGregVoice.stop();
   enabled=true;armed=true;showPersistent();recognition=new Recognition();recognition.lang='en-US';// Keep listening after the wake phrase; the server now allows microphone access.
   recognition.continuous=true;recognition.interimResults=true;
   recognition.onstart=()=>{starting=false;sessionStartedAt=Date.now();quickEnds=0;status('Listening. Speak at your own pace.');};
@@ -679,3 +684,34 @@ const baaBobVoice=(()=>{
  };
  return {toggle,stop,paint,showPersistent,rememberMatch:(match)=>{selectedMatch=match;}};
 })();
+
+// V37 Hey Greg: scoped to BAA's Not on Buy List inventory form only.
+// Existing inventory API, authorization, quantity checks, and reporting are unchanged.
+const baaGregVoice=(()=>{
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ let recognition=null,enabled=false,starting=false,retry=null,field=null,pendingOk=null;
+ const form=()=>document.getElementById('v33-inventory');
+ const status=message=>{const el=document.getElementById('v37-greg-status');if(el)el.textContent=message;const floating=document.getElementById('v37-greg-floating-status');if(floating)floating.textContent=message;};
+ const paint=()=>{const b=document.getElementById('v37-greg-toggle');if(b){b.classList.toggle('v37-greg-on',enabled);b.setAttribute('aria-pressed',String(enabled));}if(!enabled)status('Greg voice off');};
+ const floating=()=>{let bar=document.getElementById('v37-greg-floating');if(!enabled){bar?.remove();return;}if(!bar){bar=document.createElement('div');bar.id='v37-greg-floating';bar.className='baa-bob-persistent';bar.innerHTML='<button type="button" id="v37-greg-off">🎙️ Greg listening · Turn off</button><span id="v37-greg-floating-status" role="status">Listening</span>';document.body.appendChild(bar);bar.querySelector('button').onclick=stop;}};
+ const stop=()=>{enabled=false;clearTimeout(retry);retry=null;document.querySelectorAll('.v37-greg-field').forEach(x=>x.classList.remove('v37-greg-field'));document.getElementById('v37-greg-floating')?.remove();if(recognition){const old=recognition;recognition=null;old.onresult=old.onend=old.onerror=null;try{old.abort();}catch(_){}}starting=false;paint();};
+ const choose=name=>{field=name;document.querySelectorAll('.v37-greg-field').forEach(x=>x.classList.remove('v37-greg-field'));const input=form()?.querySelector(name==='part'?'#v33-adjust-part':'#v33-adjust-reason');if(!input){status('Inventory fields are not visible. Open Not on Buy List Inventory.');return;}input.classList.add('v37-greg-field');input.focus();status('Ready for '+(name==='part'?'Part Number':'Supplier / Reason'));};
+ const fill=raw=>{const input=form()?.querySelector(field==='part'?'#v33-adjust-part':'#v33-adjust-reason');if(!input)return;const value=field==='part'?raw.replace(/[^a-z0-9]/gi,'').toUpperCase():raw.replace(/^[,.;\s]+|[,.;\s]+$/g,'').trim();if(!value)return;input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));status('Entered '+(field==='part'?'Part Number':'Supplier / Reason')+': '+value);};
+ const closeOk=()=>{if(!pendingOk)return false;pendingOk.remove();pendingOk=null;status('Ready for next part number.');choose('part');return true;};
+ const success=part=>{const old=document.getElementById('v37-greg-success');old?.remove();const box=document.createElement('div');box.id='v37-greg-success';box.className='v37-greg-confirm';box.setAttribute('role','dialog');box.setAttribute('aria-label','Inventory added');const message=document.createElement('p');message.textContent='Part # '+part+' was added to inventory.';const button=document.createElement('button');button.type='button';button.textContent='OK';button.onclick=closeOk;box.append(message,button);document.body.appendChild(box);pendingOk=box;status('Part # '+part+' was added to inventory. Say OK or click OK.');};
+ const execute=raw=>{let words=raw.trim().replace(/^(?:hey\s+)?greg[\s,.:]*/i,'').trim().replace(/[.!?]+$/,'').trim();if(!words)return;
+  if(/^(?:ok(?:ay)?|okay greg|greg okay|continue|next)$/i.test(words)){if(!closeOk())status('No confirmation waiting.');return;}
+  if(pendingOk){status('Say OK to close the inventory confirmation.');return;}
+  if(/^(?:part(?:\s+number)?|number)$/i.test(words)){choose('part');return;}
+  if(/^(?:supplier|reason|supplier\s+(?:or|and)\s+reason)$/i.test(words)){choose('reason');return;}
+  if(/^(?:add\s+to\s+inventory|add\s+inventory|save\s+inventory)$/i.test(words)){const button=form()?.querySelector('#v33-adjust');if(!button){status('Inventory form not available.');return;}button.click();status('Submitting inventory…');return;}
+  const prefixed=words.match(/^(part(?:\s+number)?|supplier|reason)\s*[:,-]?\s+(.+)$/i);
+  if(prefixed){choose(/^part/i.test(prefixed[1])?'part':'reason');fill(prefixed[2]);return;}
+  if(field){fill(words);return;}
+  status('Not recognized: '+words+'. Say Part Number or Supplier.');
+ };
+ const attempt=()=>{if(!enabled||!recognition||starting)return;try{starting=true;recognition.start();}catch(e){starting=false;status('Greg cannot start: '+e.message);}};
+ const toggle=()=>{if(enabled){stop();return;}if(!form())return;if(!Recognition){status('Speech recognition unavailable in this browser.');return;}baaBobVoice.stop();enabled=true;recognition=new Recognition();recognition.lang='en-US';recognition.continuous=true;recognition.interimResults=true;recognition.onstart=()=>{starting=false;status('Greg listening. Speak at your own pace.');};recognition.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i],heard=r?.[0]?.transcript||'';if(!heard.trim())continue;if(r.isFinal)execute(heard);else status('Hearing: '+heard);}};recognition.onerror=e=>{starting=false;if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){stop();status('Greg microphone error: '+e.error);}else status('Greg reconnecting: '+e.error);};recognition.onend=()=>{starting=false;if(enabled){clearTimeout(retry);retry=setTimeout(attempt,400);}};floating();paint();attempt();};
+ return {toggle,stop,paint,success};
+})();
+
