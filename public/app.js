@@ -501,6 +501,16 @@ const baaBobVoice=(()=>{
  const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input){status('Cannot find '+field+' input on this page');return false;}input.value=String(value).replace(/[^a-zA-Z0-9]/g,'').toUpperCase();lastField=field;highlightField(field);input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
  const execute=(raw)=>{
   const command=raw.trim().replace(/[.!?]+$/,'').replace(/^(?:(?:please|enter|put|set|type)\s+)+/i,'').replace(/^(?:hey\s+)?bob[\s,.:]+/i,'').trim();let match;
+  // Return from Build Box to the existing six-field Core ID screen without
+  // stopping the active speech-recognition session. Prefer the same button
+  // a user would click manually so all normal UI setup remains intact.
+  if(/^(?:core\s*(?:id|identification)|open core\s*(?:id|identification)|go (?:back )?to core\s*(?:id|identification)|back to core\s*(?:id|identification))$/i.test(command)){
+   const form=document.getElementById('baa-id-form');
+   if(form){form.reset();selectedOption=null;selectedMatch=null;lastField=null;form.querySelector('input')?.focus();status('Core ID ready. All six fields available.');return;}
+   const openButton=document.getElementById('baa-id-shipping');
+   if(openButton){openButton.click();selectedOption=null;selectedMatch=null;lastField=null;status('Core ID ready. All six fields available. Bob is still listening.');return;}
+   status('Open a Core Shipping box to use Core ID.');return;
+  }
   if(/^(?:identify core|identify|find match)$/i.test(command)){document.querySelector('#baa-id-form button[type="submit"]')?.click();status('Identifying core…');return;}
   if(/^(?:(?:hey\s+)?bob[\s,.:]*)?(?:clear|reset|erase)(?:\s+(?:all|fields|the fields|everything|form|the form|inputs))?$/i.test(command)){
    const form=document.getElementById('baa-id-form');if(!form){status('Core ID form unavailable');return;}
