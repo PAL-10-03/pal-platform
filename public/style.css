@@ -300,7 +300,7 @@ body{padding-bottom:54px}
 #baa-bob-persistent-status{overflow-wrap:anywhere}
 
 /* V37: Hey Greg inventory-only controls */
-.v37-greg-toggle{vertical-align:middle;margin-left:8px;padding:3px;border:2px solid #1477cc;border-radius:12px;background:white;cursor:pointer;width:72px;height:72px;overflow:hidden}
+.v37-greg-toggle{vertical-align:middle;margin-left:12px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;width:160px;height:160px;overflow:hidden;flex-shrink:0}
 .v37-greg-toggle img{display:block;width:100%;height:100%;object-fit:contain}
 .v37-greg-toggle.v37-greg-on{box-shadow:0 0 0 4px rgba(20,119,204,.25)}
 .v37-greg-field{outline:3px solid #1875db!important;outline-offset:2px;background:#e9f4ff!important}
