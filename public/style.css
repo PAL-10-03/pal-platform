@@ -282,11 +282,11 @@ body{padding-bottom:54px}
 .baa-buy-confirm-yes{background:white!important;color:#37618a!important;border:1px solid #a9c4db!important;font-weight:400;}
 
 /* V36: compact Ask Bob voice control, scoped to BAA */
-.baa-bob-trigger{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;width:48px;height:48px;min-width:48px;padding:2px!important;border:2px solid #cbd5e1;border-radius:50%;background:#fff;cursor:pointer;vertical-align:middle}
+.baa-bob-trigger{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;width:72px;height:72px;min-width:72px;padding:2px!important;border:2px solid #cbd5e1;border-radius:50%;background:#fff;cursor:pointer;vertical-align:middle}
 .baa-bob-trigger img{width:100%;height:100%;object-fit:contain;border-radius:50%}
 .baa-bob-trigger.baa-bob-on{border-color:#16a34a;box-shadow:0 0 0 3px #dcfce7}
 .baa-bob-header{display:inline-flex;align-items:center;gap:7px;margin-left:auto}
 .baa-bob-status{font-size:12px;color:#475569;max-width:165px}
 .baa-bob-option{font-weight:800;color:#174f87;margin-right:8px}
 #baa-search{align-items:center}
-@media(max-width:600px){.baa-bob-status{max-width:100px}.baa-bob-trigger{width:42px;height:42px;min-width:42px}}
+@media(max-width:600px){.baa-bob-status{max-width:100px}.baa-bob-trigger{width:60px;height:60px;min-width:60px}}
