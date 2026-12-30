@@ -469,9 +469,9 @@ function baaConfirmBuySheetDiscard(){return new Promise(resolve=>{
 // V36: optional, deterministic speech-command layer. No changes to matching logic.
 const baaBobVoice=(()=>{
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- let recognition=null,enabled=false,armed=false,retry=null,starting=false;
+ let recognition=null,enabled=false,armed=false,retry=null,starting=false,lastError='';
  const status=(message)=>{const el=document.getElementById('baa-bob-status');if(el)el.textContent=message;};
- const paint=()=>{const button=document.getElementById('baa-bob-toggle');if(button){button.classList.toggle('baa-bob-on',enabled);button.setAttribute('aria-pressed',String(enabled));}status(!Recognition?'Voice unavailable in this browser':!enabled?'Voice off':armed?'Listening for command':'Waiting for “Hey Bob”');};
+ const paint=()=>{const button=document.getElementById('baa-bob-toggle');if(button){button.classList.toggle('baa-bob-on',enabled);button.setAttribute('aria-pressed',String(enabled));}status(lastError||(!Recognition?'Voice unavailable in this browser':!enabled?'Voice off':armed?'Listening for command':'Waiting for “Hey Bob”'));};
  const stop=()=>{enabled=false;armed=false;clearTimeout(retry);retry=null;if(recognition){const old=recognition;recognition=null;old.onend=null;old.onerror=null;old.onresult=null;try{old.abort();}catch(_){}}paint();};
  const attempt=()=>{if(!enabled||!recognition||!document.getElementById('baa-id-form'))return;try{recognition.start();starting=true;}catch(_){starting=false;}};
  const fill=(field,value)=>{const input=document.querySelector('#baa-id-form [name="'+field+'"]');if(!input)return false;input.value=value.trim().toUpperCase();input.dispatchEvent(new Event('input',{bubbles:true}));status('Entered '+field+': '+input.value);return true;};
@@ -514,9 +514,18 @@ const baaBobVoice=(()=>{
   if(enabled)return;
   if(!Recognition){paint();alert('Speech recognition is unavailable. Try current Chrome or Edge over HTTPS.');return;}
   if(!document.getElementById('baa-id-form'))return;
-  enabled=true;armed=false;recognition=new Recognition();recognition.lang='en-US';recognition.continuous=true;recognition.interimResults=false;
+  lastError='';enabled=true;armed=false;recognition=new Recognition();recognition.lang='en-US';recognition.continuous=true;recognition.interimResults=false;
   recognition.onresult=(event)=>{for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)heard(event.results[i][0].transcript);}};
-  recognition.onerror=(event)=>{starting=false;if(['not-allowed','service-not-allowed','audio-capture'].includes(event.error)){stop();status('Microphone permission or device error');}else status('Voice reconnecting…');};
+  recognition.onerror=(event)=>{starting=false;
+   const messages={'not-allowed':'Microphone access denied. Allow microphone for palbiz.app in browser site settings, then retry.','service-not-allowed':'Speech recognition service blocked by browser or policy. Try current Chrome or Edge.','audio-capture':'No usable microphone found. Check Windows microphone input and browser permissions.','network':'Speech recognition network error. Check internet connection.','language-not-supported':'English speech recognition is unavailable in this browser.'};
+   if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(event.error)){
+     const msg=messages[event.error];stop();lastError=msg;status(msg);
+   }else if(event.error==='network'){
+     stop();lastError=messages.network;status(lastError);
+   }else if(event.error==='no-speech'){
+     status('Waiting for “Hey Bob”');
+   }else status('Voice reconnecting ('+(event.error||'unknown')+')…');
+  };
   recognition.onend=()=>{starting=false;if(enabled){status('Voice reconnecting…');clearTimeout(retry);retry=setTimeout(attempt,650);}};
   attempt();paint();
  };
